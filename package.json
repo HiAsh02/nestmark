@@ -15,11 +15,14 @@
     "build": "npm run build:web && npm run build:extension",
     "build:web": "npm run build -w @nestmark/web",
     "build:extension": "npm run build -w @nestmark/extension",
+    "build:extension:firefox": "npm run build:firefox -w @nestmark/extension",
     "test": "vitest run",
-    "typecheck": "npm run typecheck --workspaces --if-present"
+    "typecheck": "npm run typecheck --workspaces --if-present",
+    "smoke:extension": "node scripts/smoke-extension.mjs"
   },
   "devDependencies": {
     "happy-dom": "^21.0.4",
+    "playwright-core": "^1.66.1",
     "typescript": "^7.1.2",
     "vitest": "^5.1.2"
   }

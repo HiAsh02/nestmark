@@ -237,10 +237,13 @@ function parseArchiveItem(
   if (avatarUrl) author.avatarUrl = avatarUrl;
 
   const url = rawUrl ?? tweetUrl(handle, id);
+  if (raw.text !== undefined && typeof raw.text !== 'string') {
+    return { warning: `Item ${index + 1}: text must be a string, skipped.` };
+  }
   const text = typeof raw.text === 'string' ? raw.text.replace(/\r\n?/g, '\n').trim() : '';
   const media = normalizeMedia(raw.media);
-  if (!text && media.length === 0 && raw.text !== '') {
-    return { warning: `Item ${index + 1}: invalid text, skipped.` };
+  if (!text && media.length === 0) {
+    return { warning: `Item ${index + 1}: no text or media, skipped.` };
   }
 
   const item: ArchiveItem = {
@@ -517,10 +520,6 @@ export function toCsv(archive: Archive): string {
   return `${header.join(',')}\r\n${rows.join('\r\n')}\r\n`;
 }
 
-function markdownLinkLabel(text: string): string {
-  return text.replace(/[[\]]/g, '\\$&');
-}
-
 export function toMarkdown(archive: Archive): string {
   const parts: string[] = [
     '# Nestmark archive',
@@ -556,8 +555,4 @@ export function toMarkdown(archive: Archive): string {
 
 export function toJson(archive: Archive): string {
   return `${JSON.stringify(archive, null, 2)}\n`;
-}
-
-export function exportMarkdownLabel(archive: Archive): string {
-  return `${archive.items.length} bookmarks · ${markdownLinkLabel('Nestmark')}`;
 }
