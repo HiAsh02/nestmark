@@ -3,6 +3,9 @@ import { Logo } from '../components/Logo';
 import './landing.css';
 
 const GITHUB_URL = 'https://github.com/HiAsh02/nestmark';
+const BASE_PATH = import.meta.env.BASE_URL.replace(/\/+$/, '');
+const HOME_HREF = `${BASE_PATH}/`;
+const APP_HREF = `${BASE_PATH}/app`;
 
 interface LandingProps {
   onOpenWorkspace: () => void;
@@ -140,7 +143,7 @@ export default function Landing({ onOpenWorkspace }: LandingProps) {
     <div className="landing">
       <nav className="landing-nav" aria-label="Primary">
         <div className="landing-nav__inner">
-          <a className="landing-nav__brand" href="/" aria-label="Nestmark home">
+          <a className="landing-nav__brand" href={HOME_HREF} aria-label="Nestmark home">
             <Logo />
           </a>
           <div className="landing-nav__links">
@@ -155,7 +158,7 @@ export default function Landing({ onOpenWorkspace }: LandingProps) {
             <a className="nav-github" href={GITHUB_URL} target="_blank" rel="noopener noreferrer">
               GitHub
             </a>
-            <a className="btn btn--primary btn--small" href="/app" onClick={handleAppLink}>
+            <a className="btn btn--primary btn--small" href={APP_HREF} onClick={handleAppLink}>
               Open workspace
             </a>
           </div>
@@ -179,7 +182,7 @@ export default function Landing({ onOpenWorkspace }: LandingProps) {
               want. No account. No server. No subscription.
             </p>
             <div className="hero__ctas">
-              <a className="btn btn--orange" href="/app" onClick={handleAppLink}>
+              <a className="btn btn--orange" href={APP_HREF} onClick={handleAppLink}>
                 Open local workspace
                 <span aria-hidden="true">→</span>
               </a>
@@ -424,7 +427,7 @@ export default function Landing({ onOpenWorkspace }: LandingProps) {
           </div>
           <div className="steps-note">
             <span>Just want to look around first?</span>
-            <a href="/app" onClick={handleAppLink}>
+            <a href={APP_HREF} onClick={handleAppLink}>
               Load the sample archive in the workspace ↗
             </a>
           </div>
@@ -534,7 +537,7 @@ export default function Landing({ onOpenWorkspace }: LandingProps) {
                 <li>Re-import later: existing folders and tags are preserved.</li>
               </ul>
               <div className="install-card__actions">
-                <a className="btn btn--primary" href="/app" onClick={handleAppLink}>
+                <a className="btn btn--primary" href={APP_HREF} onClick={handleAppLink}>
                   Open workspace
                   <span aria-hidden="true">→</span>
                 </a>
@@ -569,7 +572,7 @@ export default function Landing({ onOpenWorkspace }: LandingProps) {
           Your saved posts are already yours. Nestmark just helps you find them again.
         </p>
         <div className="cta-band__actions">
-          <a className="btn btn--orange" href="/app" onClick={handleAppLink}>
+          <a className="btn btn--orange" href={APP_HREF} onClick={handleAppLink}>
             Open local workspace
           </a>
           <a className="btn btn--ghost-light" href={GITHUB_URL} target="_blank" rel="noopener noreferrer">

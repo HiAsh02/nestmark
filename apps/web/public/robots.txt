@@ -1,2 +1,3 @@
 User-agent: *
 Allow: /
+Sitemap: https://hiash02.github.io/nestmark/sitemap.xml

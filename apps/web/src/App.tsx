@@ -5,8 +5,19 @@ const Workspace = lazy(() => import('./workspace/Workspace'));
 
 type Route = '/' | '/app';
 
+const BASE_PATH = import.meta.env.BASE_URL.replace(/\/+$/, '');
+
 function normalizeRoute(pathname: string): Route {
-  return pathname === '/app' || pathname.startsWith('/app/') ? '/app' : '/';
+  let relative = pathname;
+  if (BASE_PATH) {
+    if (relative === BASE_PATH) relative = '/';
+    else if (relative.startsWith(`${BASE_PATH}/`)) relative = relative.slice(BASE_PATH.length);
+  }
+  return relative === '/app' || relative.startsWith('/app/') ? '/app' : '/';
+}
+
+function routeHref(route: Route): string {
+  return `${BASE_PATH}${route === '/app' ? '/app' : '/'}`;
 }
 
 export default function App() {
@@ -26,8 +37,9 @@ export default function App() {
   }, [route]);
 
   const navigate = useCallback((to: Route) => {
-    if (window.location.pathname !== to) {
-      window.history.pushState({}, '', to);
+    const nextUrl = routeHref(to);
+    if (window.location.pathname + window.location.search !== nextUrl) {
+      window.history.pushState({}, '', nextUrl);
     }
     setRoute(to);
     window.scrollTo(0, 0);

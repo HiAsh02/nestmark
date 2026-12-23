@@ -4,6 +4,8 @@
 
 No account. No backend. No telemetry. No subscription. MIT licensed.
 
+**Live website:** https://hiash02.github.io/nestmark/ · **Workspace:** https://hiash02.github.io/nestmark/app
+
 中文简介：Nestmark 是一个开源、本地优先的 X（Twitter）书签归档工具，由「浏览器扩展 + 纯静态网页工作台」组成。扩展负责从已登录的 X 书签页抓取书签并捕获视频、GIF、原图等媒体地址，内置 Media library 可直接把最佳画质 MP4 / GIF（以 MP4 循环格式保存）/ 原图交给浏览器下载；网站在浏览器本地完成导入、全文搜索、文件夹整理、BYOK AI 分类和 JSON / Markdown / CSV 导出。数据不上传服务器。
 
 ---
@@ -113,9 +115,29 @@ Open `http://127.0.0.1:5173/app` (or click **Open local workspace** on the landi
   - GIF: X's native silent MP4 loop, `<tweetId>-gif.mp4`;
   - image: original-size `<tweetId>.<ext>` (`name=orig`).
 - For posts synced before this feature existed (or if X blocked the public fallback), the row shows **Needs capture on X** or an error with **Open on X ↗**. Open that post once in the same browser, return to the Media library, and press **Retry**. The hook caches its media and the download starts without leaving your browser.
-- In the popup's **Settings**, set **Workspace URL** to your deployed `/app` URL when you publish the site (default is `http://localhost:5173/app`).
+- **Workspace URL**: the popup and Media library default to the hosted workspace at `https://hiash02.github.io/nestmark/app`. Change it in the popup's **Settings** if you self-host or want to use the local Vite dev server (`http://localhost:5173/app`).
 
 All local data (library, media cache, settings) can be removed with **Clear local library** in the workspace or extension popup.
+
+---
+
+## Deployment (GitHub Pages)
+
+The website is deployed automatically to GitHub Pages by [`.github/workflows/deploy-pages.yml`](.github/workflows/deploy-pages.yml):
+
+- **Site URL:** https://hiash02.github.io/nestmark/
+- **Workspace URL:** https://hiash02.github.io/nestmark/app
+- **Trigger:** pushes to `main` that touch `apps/web/**`, `packages/core/**`, `scripts/prepare-pages.mjs`, dependencies or the workflow itself; also manual `workflow_dispatch`.
+- **Pages source:** GitHub Actions (`build_type: workflow`). No `gh-pages` branch is needed.
+
+How the project-site subpath is handled:
+
+- `apps/web/vite.config.ts` builds with `base: '/nestmark/'` (local `npm run dev:web` still serves at `/`).
+- `apps/web/src/App.tsx` and `Landing.tsx` derive routes/links from `import.meta.env.BASE_URL`, so `/nestmark/app` resolves to the workspace on Pages and `/app` works locally.
+- `scripts/prepare-pages.mjs` runs after `vite build` and writes `app/index.html` (HTTP 200 for the workspace without server rewrites), `404.html` (SPA fallback), `.nojekyll`, `sitemap.xml`.
+- `npm run build:web` produces the deployable `apps/web/dist` folder. To preview the production build locally, run `npm run preview -w @nestmark/web` and open `http://127.0.0.1:4173/nestmark/`.
+
+To deploy from your own fork or repository name, update the base path in `apps/web/vite.config.ts`, the URLs in `scripts/prepare-pages.mjs` / `apps/web/public/robots.txt` / `apps/web/index.html`, and the `DEFAULT_WEB_APP_URL` in the extension popup and media pages.
 
 ---
 

@@ -46,7 +46,7 @@ interface RowRefs {
 }
 
 const PAGE_SIZE = 60;
-const DEFAULT_WEB_APP_URL = 'http://localhost:5173/app';
+const DEFAULT_WEB_APP_URL = 'https://hiash02.github.io/nestmark/app';
 const ALL_VISUAL_TYPES: MediaDownloadType[] = ['video', 'gif', 'image'];
 
 function byId<T extends HTMLElement>(id: string): T {

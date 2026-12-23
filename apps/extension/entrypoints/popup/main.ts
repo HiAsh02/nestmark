@@ -13,7 +13,7 @@ import type {
   StopSyncResponse,
 } from '../../lib/messages';
 
-const DEFAULT_WEB_APP_URL = 'http://localhost:5173/app';
+const DEFAULT_WEB_APP_URL = 'https://hiash02.github.io/nestmark/app';
 const GENERATOR = 'nestmark-extension/0.1.0';
 const POLL_MS = 650;
 
