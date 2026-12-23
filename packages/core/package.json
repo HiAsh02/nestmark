@@ -1,0 +1,13 @@
+{
+  "name": "@nestmark/core",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Shared archive schema, validation and export helpers for Nestmark.",
+  "exports": {
+    ".": "./src/index.ts"
+  },
+  "scripts": {
+    "typecheck": "tsc --noEmit"
+  }
+}

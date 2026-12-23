@@ -1,0 +1,26 @@
+{
+  "name": "nestmark",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "Open-source, local-first X bookmark archive: browser extension + browser-local workspace.",
+  "license": "MIT",
+  "workspaces": [
+    "apps/*",
+    "packages/*"
+  ],
+  "scripts": {
+    "dev:web": "npm run dev -w @nestmark/web",
+    "dev:extension": "npm run dev -w @nestmark/extension",
+    "build": "npm run build:web && npm run build:extension",
+    "build:web": "npm run build -w @nestmark/web",
+    "build:extension": "npm run build -w @nestmark/extension",
+    "test": "vitest run",
+    "typecheck": "npm run typecheck --workspaces --if-present"
+  },
+  "devDependencies": {
+    "happy-dom": "^21.0.4",
+    "typescript": "^7.1.2",
+    "vitest": "^5.1.2"
+  }
+}

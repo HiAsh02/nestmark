@@ -1,0 +1,20 @@
+{
+  "name": "@nestmark/extension",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "wxt",
+    "build": "wxt prepare && wxt build",
+    "build:firefox": "wxt prepare && wxt build -b firefox",
+    "zip": "wxt prepare && wxt zip",
+    "typecheck": "wxt prepare && tsc --noEmit"
+  },
+  "dependencies": {
+    "@nestmark/core": "*",
+    "idb": "^8.0.4"
+  },
+  "devDependencies": {
+    "wxt": "^0.21.5"
+  }
+}
