@@ -1,0 +1,91 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Nestmark</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <div class="app">
+      <header class="topbar">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M6 4h12a1 1 0 0 1 1 1v15l-7-4-7 4V5a1 1 0 0 1 1-1Z" />
+            </svg>
+          </span>
+          <div>
+            <div class="brand-name">Nestmark</div>
+            <div class="brand-sub" id="tagline">Local-first X archive</div>
+          </div>
+        </div>
+        <span class="version">v0.1.0</span>
+      </header>
+
+      <section class="hero" id="heroCard">
+        <div class="stat-row">
+          <div>
+            <div class="stat-value" id="libraryCount">0</div>
+            <div class="stat-label" id="libraryLabel">bookmarks in your local library</div>
+          </div>
+          <div class="status-pill" id="statusPill" data-status="idle">
+            <span class="status-dot" aria-hidden="true"></span>
+            <span id="statusText">Idle</span>
+          </div>
+        </div>
+
+        <p class="message" id="message" role="status" aria-live="polite">Ready to archive.</p>
+        <div class="progress" id="progressWrap" hidden>
+          <div class="progress-bar" id="progressBar"></div>
+        </div>
+        <div class="meta" id="progressMeta" hidden></div>
+
+        <button class="primary" id="syncButton" type="button" data-mode="sync">
+          <span id="syncLabel">Sync X bookmarks</span>
+        </button>
+        <p class="hint" id="syncHint">
+          Opens x.com/i/bookmarks when needed. Reads only your bookmarks and keeps them on this device.
+        </p>
+      </section>
+
+      <div class="actions">
+        <button class="secondary" id="openWorkspace" type="button">
+          <span id="openWorkspaceLabel">Open workspace</span>
+          <span aria-hidden="true">↗</span>
+        </button>
+        <button class="secondary" id="exportButton" type="button">
+          <span id="exportLabel">Export JSON</span>
+        </button>
+      </div>
+      <div class="sub-actions">
+        <button class="link-button" id="clearButton" type="button">
+          <span id="clearLabel">Clear local library</span>
+        </button>
+      </div>
+
+      <details class="settings">
+        <summary id="settingsLabel">Settings</summary>
+        <label for="webAppUrl" id="webAppUrlLabel">Workspace URL</label>
+        <input
+          id="webAppUrl"
+          type="url"
+          spellcheck="false"
+          placeholder="http://localhost:5173/app"
+          autocomplete="off"
+        />
+        <p class="hint" id="webAppUrlHint">
+          Use your deployed website address after publishing, for example https://your-domain/app
+        </p>
+      </details>
+
+      <footer>
+        <span id="footerNote">Open source · MIT · No server</span>
+        <a id="githubLink" href="https://github.com/HiAsh02/nestmark" target="_blank" rel="noreferrer">GitHub</a>
+      </footer>
+
+      <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    </div>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

@@ -134,7 +134,7 @@ function parseCount(value: unknown): number | undefined {
   }
   if (typeof value !== 'string') return undefined;
   const text = value.trim().replace(/,/g, '');
-  const match = /^([\d.]+)\s*([KMB])?/i.exec(text);
+  const match = /^([\d.]+)\s*([KMB])?(?![A-Za-z])/i.exec(text);
   if (!match) return undefined;
   const base = Number(match[1]);
   if (!Number.isFinite(base)) return undefined;
@@ -308,7 +308,7 @@ export function parseArchiveInput(
 ): ParseArchiveResult {
   let rawItems: unknown[];
   let origin: ArchiveOrigin = 'import';
-  let generator = ARCHIVE_GENERATOR;
+  let generator: string = ARCHIVE_GENERATOR;
   let meta: ArchiveMeta | undefined;
   let warnings: string[] = [];
 
