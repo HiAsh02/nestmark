@@ -1,10 +1,12 @@
 import { defineContentScript } from 'wxt/utils/define-content-script';
 import { browser } from 'wxt/browser';
-import type { ArchiveItem } from '@nestmark/core';
+import type { ArchiveItem, MediaItem } from '@nestmark/core';
 import { parseTweetsFromDocument } from '../lib/x-parser';
+import { mergeCapturedMedia } from '../lib/x-media';
 import type {
   BatchAck,
   ContentEvent,
+  MediaCaptureEvent,
   RuntimeMessage,
   SimpleAck,
 } from '../lib/messages';
@@ -12,6 +14,7 @@ import type {
 const MAX_SYNC_MS = 30 * 60 * 1000;
 const MAX_IDLE_SCROLLS = 6;
 const TWEET_SELECTOR = 'article[data-testid="tweet"]';
+const CAPTURE_SOURCE = 'nestmark-x-capture';
 
 function sleep(ms: number): Promise<void> {
   return new Promise((resolve) => setTimeout(resolve, ms));
@@ -36,6 +39,34 @@ export default defineContentScript({
     let scrolls = 0;
     let lastTotal: number | null = null;
     const seen = new Set<string>();
+    const capturedMedia = new Map<string, MediaItem[]>();
+
+    function handlePageCapture(rawData: unknown): void {
+      if (!rawData || typeof rawData !== 'object') return;
+      const data = rawData as { source?: unknown; type?: unknown; media?: unknown };
+      if (data.source !== CAPTURE_SOURCE || data.type !== 'MEDIA_CAPTURE') return;
+      if (!data.media || typeof data.media !== 'object') return;
+
+      const incoming: Record<string, MediaItem[]> = {};
+      for (const [tweetId, media] of Object.entries(data.media as Record<string, unknown>)) {
+        if (!/^\d+$/.test(tweetId) || !Array.isArray(media)) continue;
+        capturedMedia.set(tweetId, media as MediaItem[]);
+        incoming[tweetId] = media as MediaItem[];
+        if (Object.keys(incoming).length >= 500) break;
+      }
+
+      if (Object.keys(incoming).length > 0) {
+        const event: MediaCaptureEvent = { type: 'MEDIA_CAPTURE', media: incoming };
+        void browser.runtime.sendMessage(event).catch(() => undefined);
+      }
+    }
+
+    window.addEventListener('message', (event: MessageEvent) => {
+      if (event.source !== window) return;
+      handlePageCapture(event.data);
+    });
+    // Ask the MAIN-world hook to replay anything it captured before we started.
+    window.postMessage({ source: 'nestmark-x-content', type: 'HOOK_READY' }, '*');
 
     function isBookmarksPage(): boolean {
       return /^\/i\/bookmarks\/?$/.test(window.location.pathname);
@@ -74,7 +105,8 @@ export default defineContentScript({
       for (const item of parseTweetsFromDocument(document, capturedAt)) {
         if (seen.has(item.id)) continue;
         seen.add(item.id);
-        fresh.push(item);
+        const captured = capturedMedia.get(item.id);
+        fresh.push(captured ? { ...item, media: mergeCapturedMedia(item.media, captured) } : item);
       }
       capturedCount = seen.size;
       return fresh;

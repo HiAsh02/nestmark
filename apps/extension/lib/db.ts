@@ -1,5 +1,17 @@
-import { mergeItems, type ArchiveItem } from '@nestmark/core';
+import {
+  mergeItems,
+  mergeMediaLists,
+  type ArchiveItem,
+  type MediaItem,
+} from '@nestmark/core';
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
+
+export interface MediaCacheEntry {
+  tweetId: string;
+  media: MediaItem[];
+  capturedAt: string;
+  source: 'graphql' | 'syndication';
+}
 
 interface NestmarkExtensionDB extends DBSchema {
   items: {
@@ -14,21 +26,30 @@ interface NestmarkExtensionDB extends DBSchema {
     key: string;
     value: { key: string; value: unknown };
   };
+  media: {
+    key: string;
+    value: MediaCacheEntry;
+  };
 }
 
 const DB_NAME = 'nestmark-extension';
-const DB_VERSION = 1;
+const DB_VERSION = 2;
 
 let dbPromise: Promise<IDBPDatabase<NestmarkExtensionDB>> | null = null;
 
 export function getDb(): Promise<IDBPDatabase<NestmarkExtensionDB>> {
   if (!dbPromise) {
     dbPromise = openDB<NestmarkExtensionDB>(DB_NAME, DB_VERSION, {
-      upgrade(db) {
-        const items = db.createObjectStore('items', { keyPath: 'id' });
-        items.createIndex('by-createdAt', 'createdAt');
-        items.createIndex('by-folder', 'folder');
-        db.createObjectStore('meta', { keyPath: 'key' });
+      upgrade(db, oldVersion) {
+        if (oldVersion < 1) {
+          const items = db.createObjectStore('items', { keyPath: 'id' });
+          items.createIndex('by-createdAt', 'createdAt');
+          items.createIndex('by-folder', 'folder');
+          db.createObjectStore('meta', { keyPath: 'key' });
+        }
+        if (oldVersion < 2) {
+          db.createObjectStore('media', { keyPath: 'tweetId' });
+        }
       },
     });
   }
@@ -77,6 +98,11 @@ export async function getAllItems(): Promise<ArchiveItem[]> {
   return db.getAll('items');
 }
 
+export async function getItem(id: string): Promise<ArchiveItem | undefined> {
+  const db = await getDb();
+  return db.get('items', id);
+}
+
 export async function countItems(): Promise<number> {
   const db = await getDb();
   return db.count('items');
@@ -84,9 +110,10 @@ export async function countItems(): Promise<number> {
 
 export async function clearItems(): Promise<void> {
   const db = await getDb();
-  const tx = db.transaction(['items', 'meta'], 'readwrite');
+  const tx = db.transaction(['items', 'meta', 'media'], 'readwrite');
   await tx.objectStore('items').clear();
-  await tx.objectStore('meta').delete('lastSync');
+  await tx.objectStore('meta').clear();
+  await tx.objectStore('media').clear();
   await tx.done;
 }
 
@@ -99,4 +126,34 @@ export async function getMeta<T>(key: string): Promise<T | undefined> {
 export async function setMeta(key: string, value: unknown): Promise<void> {
   const db = await getDb();
   await db.put('meta', { key, value });
+}
+
+export async function getCachedMedia(tweetId: string): Promise<MediaCacheEntry | undefined> {
+  const db = await getDb();
+  return db.get('media', tweetId);
+}
+
+export async function putCachedMedia(entry: MediaCacheEntry): Promise<void> {
+  const db = await getDb();
+  await db.put('media', entry);
+}
+
+/**
+ * Enriches an existing library item with resolved/captured media without
+ * losing link cards or replacing richer media with a poster placeholder.
+ */
+export async function updateItemMedia(
+  tweetId: string,
+  media: MediaItem[],
+): Promise<ArchiveItem | null> {
+  if (media.length === 0) return null;
+  const db = await getDb();
+  const existing = await db.get('items', tweetId);
+  if (!existing) return null;
+  const updated: ArchiveItem = {
+    ...existing,
+    media: mergeMediaLists(existing.media, media),
+  };
+  await db.put('items', updated);
+  return updated;
 }

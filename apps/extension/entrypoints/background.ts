@@ -1,10 +1,35 @@
 import { defineBackground } from 'wxt/utils/define-background';
 import { browser } from 'wxt/browser';
-import type { SyncProgress } from '@nestmark/core';
-import { countItems, getMeta, setMeta, upsertItems } from '../lib/db';
+import {
+  normalizeMediaItems,
+  type MediaItem,
+  type SyncProgress,
+} from '@nestmark/core';
+import {
+  countItems,
+  getCachedMedia,
+  getItem,
+  getMeta,
+  putCachedMedia,
+  setMeta,
+  updateItemMedia,
+  upsertItems,
+} from '../lib/db';
+import {
+  buildMediaFilename,
+  fetchSyndicationMedia,
+  selectDownloadableMedia,
+} from '../lib/x-media';
 import type {
   BatchAck,
   ContentEvent,
+  MediaCacheUpdatedEvent,
+  MediaCaptureAck,
+  MediaCaptureEvent,
+  MediaDownloadFile,
+  MediaDownloadRequest,
+  MediaDownloadResponse,
+  MediaDownloadType,
   RuntimeMessage,
   SimpleAck,
   StartSyncResponse,
@@ -21,7 +46,36 @@ type AnyResponse =
   | StopSyncResponse
   | StatusResponse
   | BatchAck
-  | SimpleAck;
+  | SimpleAck
+  | MediaCaptureAck
+  | MediaDownloadResponse;
+
+function startDownload(url: string, filename: string): Promise<number> {
+  return new Promise((resolve, reject) => {
+    try {
+      browser.downloads.download(
+        {
+          url,
+          filename,
+          conflictAction: 'uniquify',
+          saveAs: false,
+        },
+        (downloadId) => {
+          const lastError = browser.runtime.lastError;
+          if (lastError) {
+            reject(new Error(lastError.message ?? 'Download failed.'));
+          } else if (typeof downloadId !== 'number') {
+            reject(new Error('The browser did not start the download.'));
+          } else {
+            resolve(downloadId);
+          }
+        },
+      );
+    } catch (error) {
+      reject(error instanceof Error ? error : new Error(String(error)));
+    }
+  });
+}
 
 function errorMessage(error: unknown): string {
   return error instanceof Error ? error.message : String(error);
@@ -284,6 +338,105 @@ export default defineBackground(() => {
     }
   }
 
+  async function handleMediaCapture(message: MediaCaptureEvent): Promise<MediaCaptureAck> {
+    if (!message.media || typeof message.media !== 'object') {
+      return { ok: false, error: 'Invalid media capture payload.' };
+    }
+    const capturedAt = new Date().toISOString();
+    const tweetIds: string[] = [];
+
+    for (const [tweetId, rawMedia] of Object.entries(message.media)) {
+      if (!/^\d+$/.test(tweetId)) continue;
+      const media = normalizeMediaItems(rawMedia);
+      if (media.length === 0) continue;
+      await putCachedMedia({ tweetId, media, capturedAt, source: 'graphql' });
+      await updateItemMedia(tweetId, media);
+      tweetIds.push(tweetId);
+      if (tweetIds.length >= 500) break;
+    }
+
+    if (tweetIds.length > 0) {
+      const update: MediaCacheUpdatedEvent = {
+        type: 'MEDIA_CACHE_UPDATED',
+        tweetIds,
+      };
+      void browser.runtime.sendMessage(update).catch(() => undefined);
+    }
+    return { ok: true, captured: tweetIds.length };
+  }
+
+  async function resolveMediaForTweet(tweetId: string): Promise<MediaItem[]> {
+    const cached = await getCachedMedia(tweetId);
+    if (cached && selectDownloadableMedia(cached.media, ['image', 'video', 'gif']).length > 0) {
+      return cached.media;
+    }
+
+    const media = await fetchSyndicationMedia(tweetId);
+    const capturedAt = new Date().toISOString();
+    await putCachedMedia({ tweetId, media, capturedAt, source: 'syndication' });
+    await updateItemMedia(tweetId, media);
+    return media;
+  }
+
+  async function handleMediaDownload(request: MediaDownloadRequest): Promise<MediaDownloadResponse> {
+    const tweetId = String(request.tweetId ?? '');
+    if (!/^\d+$/.test(tweetId)) {
+      return { ok: false, tweetId, error: 'Invalid post id.' };
+    }
+    const allowedTypes: MediaDownloadType[] = ['image', 'video', 'gif'];
+    const types = Array.isArray(request.types)
+      ? request.types.filter((type): type is MediaDownloadType => allowedTypes.includes(type))
+      : [];
+    if (types.length === 0) {
+      return { ok: false, tweetId, error: 'Choose at least one media type to download.' };
+    }
+
+    let media: MediaItem[];
+    try {
+      media = await resolveMediaForTweet(tweetId);
+    } catch (error) {
+      const reason = errorMessage(error);
+      return {
+        ok: false,
+        tweetId,
+        needsCapture: true,
+        error: `${reason} Open this post on X once in this browser so Nestmark can capture its media, then try again.`,
+      };
+    }
+
+    const selected = selectDownloadableMedia(media, types);
+    if (selected.length === 0) {
+      return {
+        ok: false,
+        tweetId,
+        needsCapture: true,
+        error:
+          'No downloadable media of that type was found. Open the post on X once so Nestmark can capture it, then try again.',
+      };
+    }
+
+    const item = await getItem(tweetId);
+    const handle = item?.author.handle ?? request.handle ?? 'x';
+    const files: MediaDownloadFile[] = [];
+
+    try {
+      for (let index = 0; index < selected.length; index += 1) {
+        const entry = selected[index];
+        if (!entry) continue;
+        const filename = buildMediaFilename(handle, tweetId, entry.media, index, selected.length);
+        const downloadId = await startDownload(entry.url, filename);
+        files.push({ filename, type: entry.media.type, downloadId });
+      }
+      return { ok: true, tweetId, files };
+    } catch (error) {
+      return {
+        ok: false,
+        tweetId,
+        error: `Could not start the download: ${errorMessage(error)}`,
+      };
+    }
+  }
+
   async function handleMessage(
     message: RuntimeMessage,
     senderTabId: number | undefined,
@@ -301,6 +454,12 @@ export default defineBackground(() => {
       case 'SYNC_STOPPED':
       case 'SYNC_ERROR':
         return handleContentEvent(message, senderTabId);
+      case 'MEDIA_CAPTURE':
+        return handleMediaCapture(message);
+      case 'MEDIA_DOWNLOAD':
+        return handleMediaDownload(message);
+      case 'MEDIA_CACHE_UPDATED':
+        return { ok: true };
       default:
         return { ok: false, error: 'Unknown message.' };
     }

@@ -1,9 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import {
   ArchiveFormatError,
+  bestMediaDownloadUrl,
   createArchive,
   createDemoArchive,
+  mergeMediaLists,
   mergeItems,
+  normalizeMediaItems,
   parseArchiveInput,
   parseArchiveText,
   safeHttpUrl,
@@ -94,6 +97,99 @@ describe('merging', () => {
     const result = mergeItems([item({ id: '1' })], [item({ id: '2' })]);
     expect(result.added).toBe(1);
     expect(result.items).toHaveLength(2);
+  });
+});
+
+describe('media normalization', () => {
+  it('keeps download URLs and video variants while rejecting unsafe URLs', () => {
+    const media = normalizeMediaItems([
+      {
+        type: 'video',
+        url: 'https://video.twimg.com/video.mp4',
+        thumbnailUrl: 'https://pbs.twimg.com/poster.jpg',
+        downloadUrl: 'https://video.twimg.com/video.mp4',
+        durationMs: 12000,
+        width: 1920,
+        height: 1080,
+        variants: [
+          { url: 'https://video.twimg.com/low.mp4', content_type: 'video/mp4', bitrate: 500000 },
+          { url: 'https://video.twimg.com/high.mp4', content_type: 'VIDEO/MP4', bitrate: 2000000 },
+          { url: 'https://video.twimg.com/playlist.m3u8', content_type: 'application/x-mpegURL' },
+          { url: 'javascript:alert(1)', content_type: 'video/mp4', bitrate: 9999999 },
+        ],
+      },
+      { type: 'image', url: 'https://pbs.twimg.com/photo.jpg?name=orig', downloadUrl: 'data:text/html,hi' },
+    ]);
+
+    expect(media).toHaveLength(2);
+    expect(media[0]).toMatchObject({
+      type: 'video',
+      downloadUrl: 'https://video.twimg.com/video.mp4',
+      durationMs: 12000,
+      width: 1920,
+      height: 1080,
+    });
+    expect(media[0]?.variants).toHaveLength(3);
+    expect(media[1]?.downloadUrl).toBeUndefined();
+  });
+
+  it('picks the highest-bitrate MP4 variant when no explicit download URL exists', () => {
+    const [video, gif, image] = normalizeMediaItems([
+      {
+        type: 'video',
+        url: 'https://pbs.twimg.com/poster.jpg',
+        variants: [
+          { url: 'https://video.twimg.com/low.mp4', contentType: 'video/mp4', bitrate: 300000 },
+          { url: 'https://video.twimg.com/high.mp4', contentType: 'video/mp4', bitrate: 1800000 },
+          { url: 'https://video.twimg.com/master.m3u8', contentType: 'application/x-mpegurl' },
+        ],
+      },
+      { type: 'gif', url: 'https://pbs.twimg.com/poster2.jpg' },
+      { type: 'image', url: 'https://pbs.twimg.com/photo.jpg?name=large' },
+    ]);
+
+    expect(video && bestMediaDownloadUrl(video)).toBe('https://video.twimg.com/high.mp4');
+    expect(gif && bestMediaDownloadUrl(gif)).toBeUndefined();
+    expect(image && bestMediaDownloadUrl(image)).toBe('https://pbs.twimg.com/photo.jpg?name=large');
+  });
+
+  it('uses direct download URLs in Markdown and CSV exports', () => {
+    const archive = createArchive([
+      item({
+        media: [
+          {
+            type: 'video',
+            url: 'https://pbs.twimg.com/poster.jpg',
+            downloadUrl: 'https://video.twimg.com/best.mp4',
+          },
+        ],
+      }),
+    ]);
+    expect(toMarkdown(archive)).toContain('(https://video.twimg.com/best.mp4)');
+    expect(toCsv(archive)).toContain('https://video.twimg.com/best.mp4');
+  });
+
+  it('does not downgrade captured video media back to a DOM poster on re-sync', () => {
+    const poster = 'https://pbs.twimg.com/poster.jpg';
+    const captured = [
+      {
+        type: 'video' as const,
+        url: 'https://video.twimg.com/best.mp4',
+        thumbnailUrl: poster,
+        downloadUrl: 'https://video.twimg.com/best.mp4',
+        variants: [{ url: 'https://video.twimg.com/best.mp4', contentType: 'video/mp4', bitrate: 1000 }],
+      },
+    ];
+    const domPlaceholder = [{ type: 'video' as const, url: poster, thumbnailUrl: poster }];
+    const merged = mergeMediaLists(captured, domPlaceholder);
+    expect(merged).toHaveLength(1);
+    expect(merged[0]?.downloadUrl).toBe('https://video.twimg.com/best.mp4');
+
+    const withLinks = mergeMediaLists(captured, [
+      ...domPlaceholder,
+      { type: 'link' as const, url: 'https://example.com/post' },
+    ]);
+    expect(withLinks.map((entry) => entry.type).sort()).toEqual(['link', 'video']);
   });
 });
 

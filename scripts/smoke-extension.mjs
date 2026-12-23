@@ -39,6 +39,8 @@ const TWEETS = [
     name: 'Fake Lin',
     text: '第四条测试书签：关于中文分词和本地全文搜索。',
     date: '2026-12-15T09:20:00.000Z',
+    mediaHtml:
+      '<div data-testid="tweetPhoto"><img src="https://pbs.twimg.com/media/fakephoto1?format=jpg&name=small" alt="Fake photo" /></div>',
   },
   {
     id: '9100000000000000005',
@@ -46,6 +48,8 @@ const TWEETS = [
     name: 'Fake Tom',
     text: 'Fifth fake bookmark about shipping small open-source tools.',
     date: '2026-12-14T09:20:00.000Z',
+    mediaHtml:
+      '<div data-testid="videoPlayer" aria-label="Embedded video"><video poster="https://pbs.twimg.com/ext_tw_video_thumb/fakevideo/pu/img/poster.jpg"></video></div>',
   },
   {
     id: '9100000000000000006',
@@ -84,6 +88,63 @@ const TWEETS = [
   },
 ];
 
+const PIXEL_PNG = Buffer.from(
+  'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAYAAAAfFcSJAAAADUlEQVR42mP8z8BQDwAEhQGAhKmMIQAAAABJRU5ErkJggg==',
+  'base64',
+);
+
+const FAKE_VIDEO_URL = 'https://video.twimg.com/fake/high.mp4';
+const FAKE_VIDEO_LOW_URL = 'https://video.twimg.com/fake/low.mp4';
+const FAKE_VIDEO_POSTER = 'https://pbs.twimg.com/ext_tw_video_thumb/fakevideo/pu/img/poster.jpg';
+const FAKE_PHOTO_URL = 'https://pbs.twimg.com/media/fakephoto1?format=jpg&name=small';
+
+const GRAPHQL_MEDIA_FIXTURE = {
+  data: {
+    bookmark_timeline_v2: {
+      timeline: {
+        instructions: [
+          {
+            entries: [
+              {
+                content: {
+                  itemContent: {
+                    tweet_results: {
+                      result: {
+                        __typename: 'Tweet',
+                        rest_id: '9100000000000000005',
+                        legacy: {
+                          id_str: '9100000000000000005',
+                          extended_entities: {
+                            media: [
+                              {
+                                type: 'video',
+                                media_url_https: FAKE_VIDEO_POSTER,
+                                original_info: { width: 1280, height: 720 },
+                                video_info: {
+                                  duration_millis: 9000,
+                                  variants: [
+                                    { content_type: 'application/x-mpegURL', url: 'https://video.twimg.com/fake/master.m3u8' },
+                                    { content_type: 'video/mp4', bitrate: 500000, url: FAKE_VIDEO_LOW_URL },
+                                    { content_type: 'video/mp4', bitrate: 2200000, url: FAKE_VIDEO_URL },
+                                  ],
+                                },
+                              },
+                            ],
+                          },
+                        },
+                      },
+                    },
+                  },
+                },
+              },
+            ],
+          },
+        ],
+      },
+    },
+  },
+};
+
 function fakeXHtml() {
   const tweetsJson = JSON.stringify(TWEETS).replace(/</g, '\\u003c');
   return `<!doctype html>
@@ -112,6 +173,7 @@ function fakeXHtml() {
         '<a href="/' + t.handle + '/status/' + t.id + '"><time datetime="' + t.date + '">' + t.date.slice(0, 10) + '</time></a>' +
       '</div>' +
       '<div data-testid="tweetText"></div>' +
+      (t.mediaHtml || '') +
       '<button data-testid="reply" aria-label="3 Replies. Reply"></button>' +
       '<button data-testid="like" aria-label="12 Likes. Like"></button>' +
       '<button data-testid="bookmark" aria-label="4 Bookmarks. Bookmarked"></button>' +
@@ -127,6 +189,9 @@ function fakeXHtml() {
     }
   }
   appendBatch(4);
+  setTimeout(() => {
+    fetch('/i/api/graphql/fakequery/Bookmarks?variables=%7B%7D', { headers: { Accept: 'application/json' } }).catch(() => {});
+  }, 100);
   const scroller = document.getElementById('primary');
   scroller.addEventListener('scroll', () => {
     if (loading) return;
@@ -180,7 +245,19 @@ try {
   assert((await popup.textContent('#statusText')) === 'Idle', 'popup starts idle');
   assert(await popup.isDisabled('#exportButton'), 'export is disabled for an empty library');
 
+  await context.route('https://pbs.twimg.com/**', async (route) => {
+    await route.fulfill({ status: 200, contentType: 'image/png', body: PIXEL_PNG });
+  });
+
   await context.route('https://x.com/**', async (route) => {
+    if (route.request().url().includes('/i/api/graphql/')) {
+      await route.fulfill({
+        status: 200,
+        contentType: 'application/json; charset=utf-8',
+        body: JSON.stringify(GRAPHQL_MEDIA_FIXTURE),
+      });
+      return;
+    }
     await route.fulfill({ status: 200, contentType: 'text/html; charset=utf-8', body: fakeXHtml() });
   });
 
@@ -245,6 +322,95 @@ try {
     archive.items.some((item) => item.metrics?.likes === 12),
     'exported archive keeps parsed metrics',
   );
+
+  const videoItem = archive.items.find((item) => item.id === '9100000000000000005');
+  const imageItem = archive.items.find((item) => item.id === '9100000000000000004');
+  console.log(`video media: ${JSON.stringify(videoItem?.media)}`);
+  assert(videoItem?.media?.[0]?.type === 'video', 'captured video is typed as video');
+  assert(videoItem?.media?.[0]?.downloadUrl === FAKE_VIDEO_URL, 'highest-bitrate MP4 captured from GraphQL');
+  assert(videoItem?.media?.[0]?.variants?.length === 3, 'all video variants kept');
+  assert(imageItem?.media?.[0]?.type === 'image', 'DOM image is captured');
+  assert(
+    String(imageItem?.media?.[0]?.downloadUrl).includes('name=orig'),
+    'image download URL uses original size',
+  );
+
+  // Open the Media library page from the popup.
+  const [mediaPage] = await Promise.all([
+    context.waitForEvent('page'),
+    popup.click('#openMedia'),
+  ]);
+  watch(mediaPage, 'media');
+  await mediaPage.waitForLoadState('domcontentloaded');
+  await mediaPage.waitForSelector('.media-row, #emptyState:not([hidden])');
+  await mediaPage.waitForTimeout(500);
+  console.log(`media page: ${mediaPage.url()}`);
+  assert(mediaPage.url().endsWith('/media.html'), 'media library page opens');
+
+  const statPosts = (await mediaPage.textContent('#statPosts'))?.trim();
+  const statMotion = (await mediaPage.textContent('#statMotion'))?.trim();
+  const statImages = (await mediaPage.textContent('#statImages'))?.trim();
+  console.log(`media stats: posts=${statPosts} motion=${statMotion} images=${statImages}`);
+  assert(statPosts === '2', 'media library lists two posts with media');
+  assert(statMotion === '1', 'media library counts the video');
+  assert(statImages === '1', 'media library counts the image');
+  await mediaPage.screenshot({ path: join(tmpdir(), 'nestmark-media-library-smoke.png') });
+
+  try {
+    const cdp = await context.newCDPSession(mediaPage);
+    await cdp.send('Browser.setDownloadBehavior', {
+      behavior: 'allow',
+      downloadPath: join(userDataDir, 'downloads'),
+    });
+  } catch (error) {
+    console.log(`download behavior note: ${error instanceof Error ? error.message : String(error)}`);
+  }
+
+  await mediaPage.click('.tab[data-filter="motion"]');
+  await mediaPage.waitForSelector('.media-row .row-download');
+  const motionText = await mediaPage.textContent('.media-row');
+  assert(motionText?.includes('@fake_tom'), 'motion tab shows the video post');
+  await mediaPage.click('.media-row .row-download');
+  await mediaPage.waitForFunction(
+    () => {
+      const status = document.querySelector('.row-status');
+      return Boolean(
+        status && (status.classList.contains('is-done') || status.classList.contains('is-error')),
+      );
+    },
+    { timeout: 15_000 },
+  );
+  const rowStatus = (await mediaPage.textContent('.row-status'))?.trim();
+  const rowTitle = await mediaPage.getAttribute('.row-status', 'title');
+  console.log(`download row status: ${rowStatus} · title=${rowTitle}`);
+  assert(rowStatus?.includes('Started 1 download'), 'media download starts via background');
+  assert(
+    rowTitle?.includes('nestmark/fake_tom/9100000000000000005-video.mp4'),
+    'background returns nested safe filename',
+  );
+
+  const downloads = await mediaPage.evaluate(
+    () =>
+      new Promise((resolve) => {
+        chrome.downloads.search({}, (items) => resolve(items));
+      }),
+  );
+  console.log(
+    `downloads: ${JSON.stringify(
+      downloads.map((entry) => ({ filename: entry.filename, url: entry.url, state: entry.state })),
+    )}`,
+  );
+  const mediaDownloads = downloads.filter((entry) => entry.url === FAKE_VIDEO_URL);
+  assert(mediaDownloads.length > 0, 'download uses the best MP4 URL');
+  await mediaPage.evaluate(async (ids) => {
+    for (const id of ids) {
+      await new Promise((resolve) => chrome.downloads.cancel(id, () => resolve(null)));
+      await new Promise((resolve) => chrome.downloads.erase({ id }, () => resolve(null)));
+    }
+  }, mediaDownloads.map((entry) => entry.id));
+
+  await popup.bringToFront();
+  await popup.waitForTimeout(700);
 
   // Clear the local library using the two-step confirmation.
   await popup.click('#clearButton');

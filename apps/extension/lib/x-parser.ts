@@ -7,6 +7,7 @@ import {
   type MediaItem,
   type Metrics,
 } from '@nestmark/core';
+import { imageUrlWithName } from './x-media';
 
 const STATUS_HREF_RE = /^\/([A-Za-z0-9_]{1,30}|i\/web)\/status\/(\d+)(?:[/?#]|$)/;
 
@@ -58,10 +59,6 @@ function absoluteHttpUrl(raw: string | null | undefined): string | undefined {
   } catch {
     return undefined;
   }
-}
-
-function upgradeImageUrl(raw: string): string {
-  return raw.replace(/([?&]name=)(?:small|medium|large|360x360|900x900)\b/i, '$1large');
 }
 
 function parseMetricElement(element: Element | null): number | undefined {
@@ -126,10 +123,19 @@ function parseMedia(article: Element): MediaItem[] {
     if (node.closest('[data-testid="videoPlayer"]')) continue;
     const raw = node.getAttribute('src') ?? (node as HTMLImageElement).currentSrc ?? '';
     if (!raw || raw.includes('profile_images') || raw.includes('emoji')) continue;
-    const url = absoluteHttpUrl(upgradeImageUrl(raw));
-    if (!url) continue;
+    const base = absoluteHttpUrl(raw);
+    if (!base) continue;
+    const large = absoluteHttpUrl(imageUrlWithName(base, 'large')) ?? base;
+    const small = absoluteHttpUrl(imageUrlWithName(base, 'small')) ?? large;
+    const original = absoluteHttpUrl(imageUrlWithName(base, 'orig')) ?? large;
     const alt = node.getAttribute('alt') ?? undefined;
-    push({ type: 'image', url, ...(alt ? { alt } : {}) });
+    push({
+      type: 'image',
+      url: large,
+      thumbnailUrl: small,
+      downloadUrl: original,
+      ...(alt ? { alt } : {}),
+    });
   }
 
   for (const anchor of Array.from(article.querySelectorAll('[data-testid="card.wrapper"] a[href]'))) {

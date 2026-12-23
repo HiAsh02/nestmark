@@ -1,5 +1,5 @@
 import { createArchive, tweetUrl } from './archive';
-import type { Archive, ArchiveItem, ArchiveSource, Metrics } from './types';
+import type { Archive, ArchiveItem, ArchiveSource, MediaItem, Metrics } from './types';
 
 const AUTHORS = {
   maya: { handle: 'mayabuilds', name: 'Maya Chen' },
@@ -22,6 +22,7 @@ interface DemoSeed {
   folder?: string;
   tags?: string[];
   metrics?: Metrics;
+  media?: MediaItem[];
   source?: ArchiveSource;
 }
 
@@ -88,6 +89,15 @@ const SEEDS: DemoSeed[] = [
     folder: 'Design',
     tags: ['typography', 'systems'],
     metrics: { likes: 1501, reposts: 210, replies: 22, bookmarks: 522 },
+    media: [
+      {
+        type: 'image',
+        url: 'https://picsum.photos/seed/nestmark-type/1200/675',
+        thumbnailUrl: 'https://picsum.photos/seed/nestmark-type/480/270',
+        downloadUrl: 'https://picsum.photos/seed/nestmark-type/1200/675',
+        alt: 'A typography specimen layout',
+      },
+    ],
   },
   {
     id: '1900000000000000008',
@@ -141,6 +151,23 @@ const SEEDS: DemoSeed[] = [
     folder: 'AI',
     tags: ['agents', 'workflow'],
     metrics: { likes: 845, reposts: 121, replies: 33, bookmarks: 377 },
+    media: [
+      {
+        type: 'video',
+        url: 'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4',
+        thumbnailUrl: 'https://picsum.photos/seed/nestmark-video/480/270',
+        downloadUrl: 'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4',
+        variants: [
+          {
+            url: 'https://interactive-examples.mdn.mozilla.net/media/cc0-videos/flower.mp4',
+            contentType: 'video/mp4',
+            bitrate: 2000000,
+          },
+        ],
+        durationMs: 30000,
+        alt: 'Sample video clip',
+      },
+    ],
   },
   {
     id: '1900000000000000014',
@@ -366,6 +393,7 @@ export function createDemoArchive(now: Date = new Date()): Archive {
     if (seed.folder) item.folder = seed.folder;
     if (seed.tags) item.tags = seed.tags;
     if (seed.metrics) item.metrics = seed.metrics;
+    if (seed.media) item.media = seed.media;
     return item;
   });
 

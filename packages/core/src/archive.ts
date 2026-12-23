@@ -9,6 +9,7 @@ import {
   type Author,
   type MediaItem,
   type MediaType,
+  type MediaVariant,
   type Metrics,
 } from './types';
 
@@ -148,7 +149,45 @@ export function parseMetricCount(value: unknown): number | undefined {
   return parseCount(value);
 }
 
-function normalizeMedia(value: unknown): MediaItem[] {
+function positiveInt(value: unknown, max = 100_000_000): number | undefined {
+  if (typeof value !== 'number' || !Number.isFinite(value) || value <= 0) return undefined;
+  const rounded = Math.round(value);
+  return rounded <= max ? rounded : undefined;
+}
+
+function normalizeVariants(value: unknown): MediaVariant[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  const seen = new Set<string>();
+  const variants: MediaVariant[] = [];
+  for (const entry of value) {
+    if (!isRecord(entry)) continue;
+    const url = safeHttpUrl(entry.url);
+    if (!url) continue;
+    const contentType =
+      typeof entry.contentType === 'string'
+        ? entry.contentType.trim().toLowerCase().slice(0, 80)
+        : typeof entry.content_type === 'string'
+          ? entry.content_type.trim().toLowerCase().slice(0, 80)
+          : undefined;
+    const key = `${url}|${contentType ?? ''}`;
+    if (seen.has(key)) continue;
+    seen.add(key);
+    const variant: MediaVariant = { url };
+    if (contentType) variant.contentType = contentType;
+    const bitrate = parseCount(entry.bitrate);
+    if (bitrate !== undefined) variant.bitrate = bitrate;
+    const width = positiveInt(entry.width, 100_000);
+    const height = positiveInt(entry.height, 100_000);
+    if (width !== undefined) variant.width = width;
+    if (height !== undefined) variant.height = height;
+    variants.push(variant);
+    if (variants.length >= 16) break;
+  }
+  return variants.length > 0 ? variants : undefined;
+}
+
+/** Validates and normalizes media entries coming from imports or X capture. */
+export function normalizeMediaItems(value: unknown): MediaItem[] {
   if (!Array.isArray(value)) return [];
   const seen = new Set<string>();
   const media: MediaItem[] = [];
@@ -162,12 +201,41 @@ function normalizeMedia(value: unknown): MediaItem[] {
     const item: MediaItem = { type, url };
     const thumbnailUrl = safeHttpUrl(entry.thumbnailUrl ?? entry.thumbnail_url);
     if (thumbnailUrl) item.thumbnailUrl = thumbnailUrl;
+    const downloadUrl = safeHttpUrl(entry.downloadUrl ?? entry.download_url);
+    if (downloadUrl) item.downloadUrl = downloadUrl;
+    const variants = normalizeVariants(entry.variants);
+    if (variants) item.variants = variants;
     const alt = cleanString(entry.alt, 500);
     if (alt) item.alt = alt;
+    const width = positiveInt(entry.width, 100_000);
+    const height = positiveInt(entry.height, 100_000);
+    const durationMs = positiveInt(entry.durationMs ?? entry.duration_ms);
+    if (width !== undefined) item.width = width;
+    if (height !== undefined) item.height = height;
+    if (durationMs !== undefined) item.durationMs = durationMs;
     media.push(item);
     if (media.length >= 24) break;
   }
   return media;
+}
+
+/**
+ * Returns the best direct download URL for a media item, or undefined when a
+ * video/GIF only carries a poster placeholder and still needs resolving.
+ */
+export function bestMediaDownloadUrl(media: MediaItem): string | undefined {
+  if (media.downloadUrl) return safeHttpUrl(media.downloadUrl);
+  if (media.type === 'video' || media.type === 'gif') {
+    const mp4s = (media.variants ?? [])
+      .filter(
+        (variant) =>
+          variant.url &&
+          (variant.contentType ?? '').toLowerCase() === 'video/mp4',
+      )
+      .sort((a, b) => (b.bitrate ?? 0) - (a.bitrate ?? 0));
+    return mp4s[0]?.url;
+  }
+  return safeHttpUrl(media.url);
 }
 
 function normalizeMetrics(value: unknown): Metrics | undefined {
@@ -241,7 +309,7 @@ function parseArchiveItem(
     return { warning: `Item ${index + 1}: text must be a string, skipped.` };
   }
   const text = typeof raw.text === 'string' ? raw.text.replace(/\r\n?/g, '\n').trim() : '';
-  const media = normalizeMedia(raw.media);
+  const media = normalizeMediaItems(raw.media);
   if (!text && media.length === 0) {
     return { warning: `Item ${index + 1}: no text or media, skipped.` };
   }
@@ -422,6 +490,39 @@ function unionTags(a: string[] | undefined, b: string[] | undefined): string[] |
 }
 
 /**
+ * Merges media lists without downgrading captured video/GIF variants back to
+ * DOM poster placeholders on a later sync. Richer motion media wins, images
+ * prefer the incoming list, and link cards are unioned.
+ */
+export function mergeMediaLists(previous: MediaItem[], incoming: MediaItem[]): MediaItem[] {
+  if (previous.length === 0) return normalizeMediaItems(incoming);
+  if (incoming.length === 0) return normalizeMediaItems(previous);
+
+  const rank = (items: MediaItem[]) =>
+    items.reduce(
+      (score, item) =>
+        score +
+        (item.downloadUrl ? 4 : 0) +
+        (item.variants && item.variants.length > 0 ? 2 : 0) +
+        (item.type === 'video' || item.type === 'gif' ? 1 : 0),
+      0,
+    );
+
+  const pickGroup = (predicate: (item: MediaItem) => boolean): MediaItem[] => {
+    const prevGroup = previous.filter(predicate);
+    const nextGroup = incoming.filter(predicate);
+    if (prevGroup.length === 0) return nextGroup;
+    if (nextGroup.length === 0) return prevGroup;
+    return rank(nextGroup) >= rank(prevGroup) ? nextGroup : prevGroup;
+  };
+
+  const motion = pickGroup((item) => item.type === 'video' || item.type === 'gif');
+  const images = pickGroup((item) => item.type === 'image');
+  const links = [...incoming, ...previous].filter((item) => item.type === 'link');
+  return normalizeMediaItems([...motion, ...images, ...links]);
+}
+
+/**
  * Merge incoming items into an existing library. Existing folder/tags are preserved
  * when the incoming item does not carry them, so re-syncing never wipes local work.
  */
@@ -454,7 +555,7 @@ export function mergeItems(existing: ArchiveItem[], incoming: ArchiveItem[]): Me
       text: next.text || prev.text,
       url: next.url || prev.url,
       createdAt: next.createdAt ?? prev.createdAt,
-      media: next.media.length > 0 ? next.media : prev.media,
+      media: mergeMediaLists(prev.media, next.media),
       metrics: next.metrics ?? prev.metrics,
       source: next.source,
       capturedAt: next.capturedAt || prev.capturedAt,
@@ -512,7 +613,7 @@ export function toCsv(archive: Archive): string {
       item.metrics?.replies,
       item.metrics?.bookmarks,
       item.metrics?.views,
-      item.media.map((media) => media.url).join(' '),
+      item.media.map((media) => bestMediaDownloadUrl(media) ?? media.url).join(' '),
     ]
       .map(csvCell)
       .join(','),
@@ -542,7 +643,7 @@ export function toMarkdown(archive: Archive): string {
     }
     if (item.media.length > 0) {
       for (const media of item.media) {
-        lines.push(`- [${media.type}](${media.url})`);
+        lines.push(`- [${media.type}](${bestMediaDownloadUrl(media) ?? media.url})`);
       }
       lines.push('');
     }

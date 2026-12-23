@@ -44,6 +44,7 @@ const ui = {
   syncLabel: byId<HTMLElement>('syncLabel'),
   exportButton: byId<HTMLButtonElement>('exportButton'),
   openWorkspace: byId<HTMLButtonElement>('openWorkspace'),
+  openMedia: byId<HTMLButtonElement>('openMedia'),
   clearButton: byId<HTMLButtonElement>('clearButton'),
   clearLabel: byId<HTMLElement>('clearLabel'),
   webAppInput: byId<HTMLInputElement>('webAppUrl'),
@@ -263,6 +264,14 @@ async function handleOpenWorkspace(): Promise<void> {
   }
 }
 
+async function handleOpenMedia(): Promise<void> {
+  try {
+    await browser.tabs.create({ url: browser.runtime.getURL('/media.html') });
+  } catch (error) {
+    showToast(error instanceof Error ? error.message : 'Could not open the media library.');
+  }
+}
+
 function handleWebAppUrlChange(): void {
   const next = normalizeWebAppUrl(ui.webAppInput.value);
   if (!next) {
@@ -281,6 +290,7 @@ function bindEvents(): void {
   ui.exportButton.addEventListener('click', () => void handleExport());
   ui.clearButton.addEventListener('click', () => void handleClearClick());
   ui.openWorkspace.addEventListener('click', () => void handleOpenWorkspace());
+  ui.openMedia.addEventListener('click', () => void handleOpenMedia());
   ui.webAppInput.addEventListener('change', handleWebAppUrlChange);
   window.addEventListener('unload', () => {
     if (pollTimer !== undefined) window.clearInterval(pollTimer);

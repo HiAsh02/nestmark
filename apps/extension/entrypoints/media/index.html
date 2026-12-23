@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Media library — Nestmark</title>
+    <link rel="stylesheet" href="./style.css" />
+  </head>
+  <body>
+    <div class="page">
+      <header class="topbar">
+        <div class="brand">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M6 4h12a1 1 0 0 1 1 1v15l-7-4-7 4V5a1 1 0 0 1 1-1Z" />
+            </svg>
+          </span>
+          <div>
+            <div class="brand-name">Nestmark</div>
+            <div class="brand-sub">Media library</div>
+          </div>
+        </div>
+        <div class="topbar__right">
+          <span class="pill" id="librarySummary">0 posts with media</span>
+          <button class="btn btn--ghost" id="openWorkspace" type="button">
+            Open workspace <span aria-hidden="true">↗</span>
+          </button>
+        </div>
+      </header>
+
+      <main class="main">
+        <section class="hero">
+          <div class="hero__copy">
+            <span class="eyebrow">MEDIA DOWNLOADS</span>
+            <h1>Save videos, GIFs and original images.</h1>
+            <p>
+              Nestmark captures direct media URLs from the X timeline you are already signed in to,
+              then hands them to your browser’s download manager. Files stream straight from X’s CDN
+              to your disk — no Nestmark server, no re-encoding, no extra tab.
+            </p>
+          </div>
+          <div class="stats" aria-label="Media summary">
+            <div>
+              <strong id="statPosts">0</strong>
+              <span>posts with media</span>
+            </div>
+            <div>
+              <strong id="statMotion">0</strong>
+              <span>videos &amp; GIFs</span>
+            </div>
+            <div>
+              <strong id="statImages">0</strong>
+              <span>images</span>
+            </div>
+          </div>
+        </section>
+
+        <section class="panel">
+          <div class="toolbar">
+            <div class="tabs" role="tablist" aria-label="Media type filter">
+              <button class="tab is-active" type="button" role="tab" aria-selected="true" data-filter="all">
+                All media <span id="tabAll">0</span>
+              </button>
+              <button class="tab" type="button" role="tab" aria-selected="false" data-filter="motion">
+                Videos &amp; GIFs <span id="tabMotion">0</span>
+              </button>
+              <button class="tab" type="button" role="tab" aria-selected="false" data-filter="image">
+                Images <span id="tabImage">0</span>
+              </button>
+            </div>
+            <div class="toolbar__actions">
+              <label class="select-all">
+                <input type="checkbox" id="selectAll" />
+                <span id="selectAllLabel">Select all</span>
+              </label>
+              <button class="btn btn--primary" id="downloadSelected" type="button" disabled>
+                Download selected
+              </button>
+            </div>
+          </div>
+
+          <div class="queue" id="queueBar" hidden>
+            <div class="queue__head">
+              <span id="queueText" role="status" aria-live="polite">Preparing downloads…</span>
+              <span id="queueCount"></span>
+            </div>
+            <div class="queue__track"><span id="queueProgress"></span></div>
+          </div>
+
+          <div class="hintbar">
+            <span>Best-quality MP4 for videos and GIFs (X stores GIFs as silent MP4 loops) · original-size images · saved under <code>Downloads/nestmark/&lt;handle&gt;/</code>.</span>
+          </div>
+
+          <div class="empty" id="emptyState" hidden>
+            <div class="empty__icon" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="3" y="5" width="18" height="14" rx="2.5" />
+                <path d="m10 9 5 3-5 3V9Z" />
+              </svg>
+            </div>
+            <h2 id="emptyTitle">No media in your archive yet.</h2>
+            <p id="emptyText">
+              Run Sync on <code>x.com/i/bookmarks</code> with the Nestmark extension. Videos, GIFs and
+              images captured from X will show up here, ready to download.
+            </p>
+            <button class="btn btn--primary" id="openBookmarks" type="button">
+              Open X bookmarks
+            </button>
+          </div>
+
+          <div class="list" id="list" aria-live="polite"></div>
+          <div class="load-more-wrap" id="loadMoreWrap" hidden>
+            <button class="btn" id="loadMore" type="button">Show more</button>
+          </div>
+        </section>
+      </main>
+
+      <footer class="footer">
+        <span>Local only · Open source · MIT</span>
+        <span>Only download media you have the right to save.</span>
+      </footer>
+
+      <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    </div>
+    <script type="module" src="./main.ts"></script>
+  </body>
+</html>

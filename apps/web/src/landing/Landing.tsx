@@ -87,6 +87,7 @@ const COMPARE_ROWS: Array<[string, string, string, string]> = [
   ['Account required', 'X account', 'Usually yes', 'No'],
   ['Archive lives in', 'X’s servers', 'Vendor cloud', 'Your browser + your files'],
   ['Full-text search', 'Basic keyword search', 'Varies by plan', 'On-device, instant'],
+  ['Video / GIF / image downloads', 'No', 'Often paid or limited', 'Yes, best MP4 + originals'],
   ['Export Markdown / JSON / CSV', 'No', 'Often paid', 'Yes, free'],
   ['Folders', 'Premium', 'Yes', 'Yes'],
   ['Open source', 'No', 'No', 'MIT'],
@@ -104,6 +105,10 @@ const FAQS: Array<[string, string]> = [
   [
     'How many bookmarks can it handle?',
     'The workspace virtualizes the feed and keeps the search index in a Web Worker, so tens of thousands of bookmarks stay comfortable in a modern browser. Large libraries show indexing progress while the workspace opens.',
+  ],
+  [
+    'Can I download videos, GIFs and images?',
+    'Yes. The extension’s Media library resolves each post to the highest-bitrate video/mp4 variant X returns (with audio), original-size images, and the silent MP4 loops X uses for animated GIFs. Files stream directly from X’s CDN through your browser’s download manager. New syncs capture direct media URLs from the signed-in timeline; older posts can be resolved by opening them on X once. Nestmark does not strip watermarks, bypass access controls, or re-encode GIFs into .gif files.',
   ],
   [
     'Is it really free?',
@@ -140,6 +145,7 @@ export default function Landing({ onOpenWorkspace }: LandingProps) {
           </a>
           <div className="landing-nav__links">
             <a href="#features">Features</a>
+            <a href="#media">Media</a>
             <a href="#how">How it works</a>
             <a href="#compare">Compare</a>
             <a href="#install">Install</a>
@@ -185,6 +191,7 @@ export default function Landing({ onOpenWorkspace }: LandingProps) {
               <li>No sign-up</li>
               <li>No tracking</li>
               <li>Works on-device</li>
+              <li>Video &amp; GIF downloads</li>
             </ul>
           </div>
 
@@ -292,6 +299,88 @@ export default function Landing({ onOpenWorkspace }: LandingProps) {
                 <p>{feature.body}</p>
               </article>
             ))}
+          </div>
+        </div>
+      </section>
+
+      <section className="section section--media" id="media">
+        <div className="wrap media-showcase">
+          <div className="media-showcase__copy">
+            <span className="kicker">Media downloads</span>
+            <h2>Videos, GIFs and originals — straight from X to your disk.</h2>
+            <p>
+              Your bookmarks are full of clips and images that X makes awkward to keep. Nestmark
+              captures the direct media URLs while you sync, then hands them to your browser’s
+              download manager.
+            </p>
+            <ul className="media-points">
+              <li>
+                <strong>Best-quality MP4, with audio.</strong> Picks the highest-bitrate
+                video/mp4 variant X returns, not a silent poster or a separate track.
+              </li>
+              <li>
+                <strong>GIFs saved as loopable MP4.</strong> X stores animated GIFs as silent MP4
+                files; Nestmark saves that original, just like Media Harvest and other X downloaders.
+              </li>
+              <li>
+                <strong>Original-size images.</strong> Photos are fetched at <code>name=orig</code>{' '}
+                instead of the timeline thumbnail.
+              </li>
+              <li>
+                <strong>No proxy, no re-encoding.</strong> Media streams directly from X’s CDN
+                through your browser’s download manager under{' '}
+                <code>Downloads/nestmark/&lt;handle&gt;/</code>.
+              </li>
+            </ul>
+          </div>
+          <div className="media-showcase__visual" aria-hidden="true">
+            <div className="ml-mock">
+              <div className="ml-mock__head">
+                <span>Media library</span>
+                <span className="ml-mock__pill">3 posts with media</span>
+              </div>
+              <div className="ml-mock__stats">
+                <div>
+                  <strong>2</strong>
+                  <span>videos &amp; GIFs</span>
+                </div>
+                <div>
+                  <strong>3</strong>
+                  <span>images</span>
+                </div>
+                <div>
+                  <strong>0</strong>
+                  <span>servers</span>
+                </div>
+              </div>
+              <div className="ml-row">
+                <span className="ml-check is-on" />
+                <span className="ml-thumb ml-thumb--video">VIDEO</span>
+                <div>
+                  <strong>@devon_ml</strong>
+                  <span>Best MP4 · 1080p · with audio</span>
+                </div>
+                <i className="ml-btn">Download video</i>
+              </div>
+              <div className="ml-row">
+                <span className="ml-check" />
+                <span className="ml-thumb ml-thumb--gif">GIF</span>
+                <div>
+                  <strong>@sora_design</strong>
+                  <span>Loop saved as MP4</span>
+                </div>
+                <i className="ml-btn">Download GIF</i>
+              </div>
+              <div className="ml-row">
+                <span className="ml-check" />
+                <span className="ml-thumb ml-thumb--img">IMG</span>
+                <div>
+                  <strong>@mayabuilds</strong>
+                  <span>Original JPG · name=orig</span>
+                </div>
+                <i className="ml-btn">Download image</i>
+              </div>
+            </div>
           </div>
         </div>
       </section>
@@ -418,6 +507,10 @@ export default function Landing({ onOpenWorkspace }: LandingProps) {
                   then <strong>Export JSON</strong>.
                 </li>
               </ol>
+              <p className="install-callout">
+                <strong>Media ready too:</strong> open <strong>Media library</strong> from the popup
+                to download videos, GIFs and original images in one click.
+              </p>
               <div className="install-card__links">
                 <a className="btn btn--outline btn--small" href={GITHUB_URL} target="_blank" rel="noopener noreferrer">
                   View source on GitHub

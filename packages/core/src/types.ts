@@ -6,11 +6,30 @@ export type ArchiveSource = 'bookmarks' | 'likes' | 'demo';
 export type ArchiveOrigin = 'extension' | 'demo' | 'import';
 export type MediaType = 'image' | 'video' | 'gif' | 'link';
 
+export interface MediaVariant {
+  url: string;
+  contentType?: string;
+  bitrate?: number;
+  width?: number;
+  height?: number;
+}
+
 export interface MediaItem {
   type: MediaType;
+  /**
+   * Display/canonical URL. For images this is the original image; for videos
+   * and GIFs it is the best MP4 when known, otherwise a poster placeholder.
+   */
   url: string;
   thumbnailUrl?: string;
+  /** Direct downloadable URL (best MP4 for video/GIF, original for images). */
+  downloadUrl?: string;
+  /** All known variants (for example every video/mp4 rendition and HLS). */
+  variants?: MediaVariant[];
   alt?: string;
+  width?: number;
+  height?: number;
+  durationMs?: number;
 }
 
 export interface Author {

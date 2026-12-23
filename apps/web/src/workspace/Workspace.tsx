@@ -900,8 +900,8 @@ export default function Workspace({ onNavigateHome }: WorkspaceProps) {
                   <li>
                     <span>2</span>
                     <div>
-                      <strong>Sync and export</strong>
-                      <p>Click Sync in the extension popup, then Export JSON. Everything stays on this device.</p>
+                      <strong>Sync, export or download media</strong>
+                      <p>Click Sync in the extension popup. Export JSON for this workspace, or open Media library to save videos, GIFs and images.</p>
                     </div>
                   </li>
                   <li>
