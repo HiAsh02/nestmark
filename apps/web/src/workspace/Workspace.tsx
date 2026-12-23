@@ -17,6 +17,7 @@ import {
   type Archive,
   type ArchiveItem,
 } from '@nestmark/core';
+import { Dropdown } from '../components/Dropdown';
 import { Logo } from '../components/Logo';
 import { Modal } from '../components/Modal';
 import {
@@ -964,18 +965,22 @@ export default function Workspace({ onNavigateHome }: WorkspaceProps) {
                     </svg>
                     Organize with AI
                   </button>
-                  <label className="ws-sort">
-                    <span>Sort</span>
-                    <select
+                  <div className="ws-sort">
+                    <span className="ws-sort__label">Sort</span>
+                    <Dropdown
+                      className="ws-sort-trigger"
+                      ariaLabel="Sort results"
                       value={activeSort}
-                      onChange={(event) => setSort(event.target.value as SortMode)}
-                      aria-label="Sort results"
-                    >
-                      {hasQuery && <option value="relevance">Relevance</option>}
-                      <option value="newest">Newest first</option>
-                      <option value="oldest">Oldest first</option>
-                    </select>
-                  </label>
+                      options={[
+                        ...(hasQuery ? [{ value: 'relevance', label: 'Relevance' }] : []),
+                        { value: 'newest', label: 'Newest first' },
+                        { value: 'oldest', label: 'Oldest first' },
+                      ]}
+                      menuLabel="Sort bookmarks"
+                      align="end"
+                      onChange={(value) => setSort(value as SortMode)}
+                    />
+                  </div>
                 </div>
               </div>
 

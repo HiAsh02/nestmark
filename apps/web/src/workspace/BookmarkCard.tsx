@@ -1,5 +1,6 @@
 import { memo } from 'react';
 import type { ArchiveItem } from '@nestmark/core';
+import { Dropdown, type DropdownOption } from '../components/Dropdown';
 import { formatCompact, formatDate, hostnameOf, initials } from './format';
 
 export const NEW_FOLDER_VALUE = '__new__';
@@ -43,6 +44,12 @@ export const BookmarkCard = memo(function BookmarkCard({
   const folderOptions = currentFolder && !folders.includes(currentFolder)
     ? [currentFolder, ...folders]
     : folders;
+
+  const folderSelectOptions: DropdownOption[] = [
+    { value: '', label: 'Unsorted' },
+    ...folderOptions.map((folder) => ({ value: folder, label: folder })),
+    { value: NEW_FOLDER_VALUE, label: 'New folder…', kind: 'action' },
+  ];
 
   return (
     <article className="bm-card" aria-label={`Bookmark by ${item.author.name}`}>
@@ -119,30 +126,23 @@ export const BookmarkCard = memo(function BookmarkCard({
       )}
 
       <footer className="bm-foot">
-        <label className="bm-folder-wrap">
-          <span className="sr-only">Folder</span>
-          <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true">
-            <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z" />
-          </svg>
-          <select
-            className="bm-folder"
-            value={currentFolder}
-            onChange={(event) => {
-              const value = event.target.value;
-              if (value === NEW_FOLDER_VALUE) onRequestNewFolder(item.id);
-              else onFolderChange(item.id, value || null);
-            }}
-            aria-label={`Folder for bookmark by @${item.author.handle}`}
-          >
-            <option value="">Unsorted</option>
-            {folderOptions.map((folder) => (
-              <option key={folder} value={folder}>
-                {folder}
-              </option>
-            ))}
-            <option value={NEW_FOLDER_VALUE}>+ New folder…</option>
-          </select>
-        </label>
+        <Dropdown
+          className="bm-folder-trigger"
+          ariaLabel={`Folder for bookmark by @${item.author.handle}`}
+          value={currentFolder}
+          options={folderSelectOptions}
+          menuLabel="Move to folder"
+          align="start"
+          leadingIcon={
+            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true">
+              <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z" />
+            </svg>
+          }
+          onChange={(value) => {
+            if (value === NEW_FOLDER_VALUE) onRequestNewFolder(item.id);
+            else onFolderChange(item.id, value || null);
+          }}
+        />
 
         <div className="bm-foot__right">
           {hasMetrics && metrics && (

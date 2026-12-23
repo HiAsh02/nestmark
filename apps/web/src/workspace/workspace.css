@@ -451,13 +451,14 @@
   color: var(--muted);
 }
 
-.ws-sort select {
-  padding: 5px 8px;
-  border: 1px solid var(--line-strong);
+.ws-sort-trigger {
+  height: 30px;
+  padding: 0 8px 0 10px;
+  gap: 5px;
   border-radius: 8px;
-  background: var(--paper);
-  color: var(--ink);
   font-size: 12px;
+  font-weight: 600;
+  color: #3d443e;
 }
 
 /* ---------- virtualized feed ---------- */
@@ -659,43 +660,32 @@
   gap: 8px;
 }
 
-.bm-folder-wrap {
+.bm-folder-trigger {
   flex: 0 1 auto;
   min-width: 0;
   max-width: 140px;
   height: 26px;
-  padding: 0 6px;
-  display: inline-flex;
-  align-items: center;
+  padding: 0 6px 0 7px;
   gap: 4px;
-  border: 1px solid var(--line);
+  border-color: var(--line);
   border-radius: 8px;
   background: rgba(243, 239, 229, 0.55);
-  color: var(--muted);
-}
-
-.bm-folder-wrap:focus-within {
-  border-color: var(--green-2);
-}
-
-.bm-folder {
-  min-width: 0;
-  max-width: 108px;
-  padding: 0 12px 0 0;
-  border: 0;
-  outline: 0;
-  appearance: none;
-  -webkit-appearance: none;
-  background-color: transparent;
-  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 12 12'%3E%3Cpath d='M3 4.5 6 7.5 9 4.5' fill='none' stroke='%236e6a5f' stroke-width='1.6' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E");
-  background-repeat: no-repeat;
-  background-position: right 0 center;
-  background-size: 9px;
   color: #3d443e;
   font-size: 11px;
   font-weight: 600;
-  text-overflow: ellipsis;
-  cursor: pointer;
+}
+
+.bm-folder-trigger .dropdown-trigger__icon {
+  color: var(--muted);
+}
+
+.bm-folder-trigger .dropdown-trigger__label {
+  max-width: 82px;
+}
+
+.bm-folder-trigger .dropdown-trigger__chevron {
+  width: 9px;
+  height: 9px;
 }
 
 .bm-foot__right {
