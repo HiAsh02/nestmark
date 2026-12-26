@@ -195,9 +195,13 @@ it('only listens on relevant X pages and upgrades a poster on a later response o
     (window as any).happyDOM.setURL('https://x.com/home');
     await window.fetch(url);
     expect(post).not.toHaveBeenCalled();
+    history.pushState({}, '', '/i/history/likes');
+    await window.fetch(url);
+    expect(post).not.toHaveBeenCalled();
     history.pushState({}, '', '/i/bookmarks');
     await window.fetch(url);
     await vi.waitFor(() => expect(post).toHaveBeenCalledTimes(1));
+    history.pushState({}, '', '/i/history');
     hasVideo = true;
     await window.fetch(url);
     await vi.waitFor(() => expect(post).toHaveBeenCalledTimes(2));

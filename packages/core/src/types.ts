@@ -52,6 +52,8 @@ export interface ArchiveItem {
   url: string;
   author: Author;
   text: string;
+  /** A full line in text marking the start of an X Article preview. */
+  articleTitle?: string;
   createdAt?: string;
   capturedAt: string;
   media: MediaItem[];

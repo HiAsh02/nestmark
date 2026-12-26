@@ -11,6 +11,7 @@ type Listener = (m: RuntimeMessage, s: { tab: { id: number } }, reply: (r: any) 
 const transport = vi.hoisted(() => ({
   listeners: [] as Listener[],
   downloads: [] as string[],
+  openTab: vi.fn(),
   send: async (msg: RuntimeMessage): Promise<any> => {
     const index = msg.type.startsWith('CONTENT_') ? 1 : 0;
     return new Promise((resolve) => transport.listeners[index](msg, { tab: { id: 7 } }, resolve));
@@ -26,7 +27,8 @@ vi.mock('wxt/browser', () => ({
       sendMessage: transport.send,
     },
     tabs: {
-      query: async () => [{ id: 7, url: 'https://x.com/i/bookmarks', active: true }],
+      query: async () => [{ id: 7, url: location.href, active: true }],
+      create: transport.openTab,
       sendMessage: async (_id: number, msg: RuntimeMessage) => transport.send(msg),
       onRemoved: { addListener: () => {} },
     },
@@ -61,6 +63,7 @@ beforeAll(async () => {
 beforeEach(async () => {
   await clearItems();
   transport.downloads.length = 0;
+  transport.openTab.mockClear();
   network.mockClear();
   (window as any).happyDOM.setURL('https://x.com/i/bookmarks');
   document.body.innerHTML = html('101');
@@ -85,6 +88,53 @@ it('sync saves a rendered post to IndexedDB', async () => {
   expect((await readStatus()).status).toBe('complete');
   expect((await getAllItems()).map((i) => i.id)).toEqual(['101']);
 }, 12000);
+
+function historyPage(selected = '/i/history') {
+  const saved = html('101').replace('</article>', '<button data-testid="removeBookmark"></button></article>');
+  return `<main data-testid="primaryColumn">
+    <nav><div role="tablist">
+      <a role="tab" href="/i/history" aria-selected="${selected === '/i/history'}">书签</a>
+      <a role="tab" href="/i/history/likes" aria-selected="${selected !== '/i/history'}">喜欢</a>
+    </div></nav>
+    ${saved}${saved}${html('404', 'unsaved row')}
+  </main>`;
+}
+
+it('syncs only marked bookmarks on History without reopening the legacy link', async () => {
+  history.pushState({}, '', '/i/history/?source=test#timeline');
+  document.body.innerHTML = historyPage();
+  await start();
+  await finished();
+  expect(transport.openTab).not.toHaveBeenCalled();
+  expect((await readStatus()).status).toBe('complete');
+  expect((await getAllItems()).map((i) => i.id)).toEqual(['101']);
+}, 12000);
+
+it('interrupts a History scan when the selected tab changes before the URL updates', async () => {
+  history.pushState({}, '', '/i/history');
+  document.body.innerHTML = historyPage();
+  await start();
+  document.body.innerHTML = historyPage('/i/history/likes').replaceAll('101', '202');
+  await finished();
+  expect((await readStatus()).status).toBe('error');
+  expect(await getItem('202')).toBeUndefined();
+});
+
+it('rejects an unconfirmed History feed even if its posts have bookmarks', async () => {
+  history.pushState({}, '', '/i/history');
+  document.body.innerHTML = historyPage().replace(/<nav>.*?<\/nav>/s, '');
+  await send({ type: 'SYNC_START' });
+  await finished();
+  expect((await readStatus()).status).toBe('error');
+  expect(await getAllItems()).toEqual([]);
+});
+
+it('never starts a scan on the Likes route', async () => {
+  history.pushState({}, '', '/i/history/likes');
+  document.body.innerHTML = historyPage('/i/history/likes');
+  expect(await send({ type: 'SYNC_START' })).toMatchObject({ ok: false, opened: true });
+  expect(await getAllItems()).toEqual([]);
+});
 it('navigating away inside the SPA must not archive a home timeline post', async () => {
   await start();
   history.pushState({}, '', '/home');

@@ -13,14 +13,14 @@
           <span class="brand-mark" aria-hidden="true"></span>
           <span class="brand-name">Nestmark</span>
         </div>
-        <span class="version">v0.1.0</span>
+        <span class="version">v0.2.0</span>
       </header>
 
       <section class="hero" id="heroCard">
         <div class="stat-row">
           <div>
             <div class="stat-value" id="libraryCount">0</div>
-            <div class="stat-label" id="libraryLabel">bookmarks in this extension</div>
+            <div class="stat-label" id="libraryLabel">bookmarks saved locally</div>
           </div>
           <div class="status-pill" id="statusPill" data-status="idle">
             <span class="status-dot" aria-hidden="true"></span>
@@ -34,58 +34,40 @@
         </div>
         <div class="meta" id="progressMeta" hidden></div>
 
-        <button class="primary" id="syncButton" type="button" data-mode="sync">
+        <a class="primary" href="/workspace.html" target="_blank" rel="noopener" id="openWorkspace">
+          <span>Open workspace</span>
+          <svg
+            width="16"
+            height="16"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="2"
+            aria-hidden="true"
+          >
+            <path d="M5 12h14m-6-6 6 6-6 6" />
+          </svg>
+        </a>
+        <button class="secondary sync" id="syncButton" type="button" data-mode="sync">
           <span id="syncLabel">Sync X bookmarks</span>
         </button>
         <p class="hint" id="syncHint">
-          Sync scans your X bookmarks. Visiting Bookmarks or a post can also refresh media links for
-          saved posts.
+          Keep X Bookmarks open during sync. Your workspace updates automatically.
         </p>
       </section>
 
-      <p class="transfer">Export JSON, then import it in the web workspace.</p>
       <div class="actions">
         <button class="secondary" id="exportButton" type="button">
           <span id="exportLabel">Export JSON</span>
         </button>
-        <button class="secondary" id="openWorkspace" type="button">
-          <span id="openWorkspaceLabel">Open workspace</span>
-          <svg
-            width="15"
-            height="15"
-            viewBox="0 0 24 24"
-            fill="none"
-            stroke="currentColor"
-            stroke-width="1.8"
-            stroke-linecap="round"
-            stroke-linejoin="round"
-            aria-hidden="true"
-          >
-            <path d="M5 19 19 5M6 5h13v13" />
-          </svg>
+        <button class="secondary" id="openMedia" type="button">
+          <span>Media library</span>
         </button>
       </div>
-      <button class="secondary secondary--wide" id="openMedia" type="button">
-        <svg
-          viewBox="0 0 24 24"
-          width="14"
-          height="14"
-          fill="none"
-          stroke="currentColor"
-          stroke-width="2"
-          stroke-linecap="round"
-          stroke-linejoin="round"
-          aria-hidden="true"
-        >
-          <path d="M12 4v11m0 0 4-4m-4 4-4-4" />
-          <path d="M5 19h14" />
-        </svg>
-        <span>Media library</span>
-      </button>
       <div class="preferences">
         <details class="settings">
           <summary id="settingsLabel">Settings</summary>
-          <label for="webAppUrl" id="webAppUrlLabel">Workspace URL</label>
+          <label for="webAppUrl" id="webAppUrlLabel">Separate web workspace</label>
           <input
             id="webAppUrl"
             type="url"
@@ -94,8 +76,8 @@
             autocomplete="off"
           />
           <p class="hint" id="webAppUrlHint">
-            Defaults to the hosted workspace. Change it if you self-host or run locally
-            (http://localhost:5173/app).
+            For other devices, export a backup and import it in the
+            <a id="webWorkspace" target="_blank" rel="noopener noreferrer">web workspace</a>.
           </p>
         </details>
 

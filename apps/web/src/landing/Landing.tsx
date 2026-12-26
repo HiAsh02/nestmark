@@ -165,10 +165,10 @@ export default function Landing({ onOpenWorkspace }: { onOpenWorkspace: () => vo
               </details>
             </li>
             <li>
-              <h3>Bring your bookmarks here</h3>
+              <h3>Open your library</h3>
               <p>
-                Choose Export JSON in the extension. Open the workspace on your preferred device and
-                import the file. The sample above stays separate.
+                Choose Open workspace in the extension to read your bookmarks immediately.
+                To use this website on another device, export a JSON backup and import it here.
               </p>
               <button onClick={onOpenWorkspace}>
                 Open workspace <Icon name="arrow" size={16} />

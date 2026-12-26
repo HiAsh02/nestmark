@@ -2,6 +2,7 @@ import { defineContentScript } from 'wxt/utils/define-content-script';
 import { browser } from 'wxt/browser';
 import type { ArchiveItem, MediaItem } from '@nestmark/core';
 import { parseTweetsFromDocument } from '../lib/x-parser';
+import { historyBookmarksSelected, isBookmarksPath, isHistoryPath, isMediaPage } from '../lib/x-routes';
 import { mergeCapturedMedia } from '../lib/x-media';
 import type {
   BatchAck,
@@ -43,7 +44,7 @@ export default defineContentScript({
     const capturedMedia = new Map<string, MediaItem[]>();
 
     function handlePageCapture(rawData: unknown): void {
-      if (!isBookmarksPage() && !/^\/[^/]+\/status\/\d+/.test(location.pathname)) return;
+      if (!isMediaPage(window.location.pathname)) return;
       if (!rawData || typeof rawData !== 'object') return;
       const data = rawData as { source?: unknown; type?: unknown; media?: unknown };
       if (data.source !== CAPTURE_SOURCE || data.type !== 'MEDIA_CAPTURE') return;
@@ -73,12 +74,11 @@ export default defineContentScript({
     // Ask the MAIN-world hook to replay anything it captured before we started.
     window.postMessage({ source: 'nestmark-x-content', type: 'HOOK_READY' }, '*');
 
-    function isBookmarksPage(): boolean {
-      return /^\/i\/bookmarks\/?$/.test(window.location.pathname);
-    }
-
     function checkPage(): void {
-      if (!isBookmarksPage()) throw new Error('You left Bookmarks. Scan interrupted. Saved items were kept.');
+      const path = window.location.pathname;
+      if (!isBookmarksPath(path) || (isHistoryPath(path) && !historyBookmarksSelected(document))) {
+        throw new Error('Select Bookmarks in X and retry. Saved items were kept.');
+      }
     }
 
     async function safeSend(event: SyncPayload): Promise<void> {
@@ -112,7 +112,8 @@ export default defineContentScript({
     function captureVisible(): ArchiveItem[] {
       checkPage();
       const fresh: ArchiveItem[] = [];
-      for (const item of parseTweetsFromDocument(document)) {
+      const requireBookmark = isHistoryPath(window.location.pathname);
+      for (const item of parseTweetsFromDocument(document, undefined, { requireBookmark })) {
         const media = mergeCapturedMedia(item.media, capturedMedia.get(item.id));
         const prior = seen.get(item.id);
         if (prior && prior.textLength >= item.text.length && prior.media === JSON.stringify(media)) {
@@ -210,9 +211,7 @@ export default defineContentScript({
       const startedAt = Date.now();
 
       try {
-        if (!isBookmarksPage()) {
-          throw new Error('Open x.com/i/bookmarks in this tab, then click Sync again.');
-        }
+        checkPage();
 
         const target = findScrollTarget();
         if (target.element?.scrollTop || window.scrollY) {

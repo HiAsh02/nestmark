@@ -38,8 +38,8 @@ import type {
   StatusResponse,
   StopSyncResponse,
 } from '../lib/messages';
+import { BOOKMARKS_URL, isBookmarksUrl } from '../lib/x-routes';
 
-const BOOKMARKS_URL = 'https://x.com/i/bookmarks';
 const X_TABS_PATTERN = 'https://x.com/*';
 const HEARTBEAT_TIMEOUT_MS = 45_000;
 
@@ -144,9 +144,7 @@ export default defineBackground(() => {
     }
 
     const tabs = await browser.tabs.query({ url: X_TABS_PATTERN });
-    const bookmarkTabs = tabs.filter(tab =>
-      tab.url && /^https:\/\/x\.com\/i\/bookmarks\/?(?:[?#]|$)/.test(tab.url),
-    );
+    const bookmarkTabs = tabs.filter(tab => isBookmarksUrl(tab.url));
     const tab = bookmarkTabs.find(tab => tab.active) ?? bookmarkTabs[0];
 
     if (!tab) {
@@ -155,13 +153,13 @@ export default defineBackground(() => {
         status: 'idle',
         captured: 0,
         scrolls: 0,
-        message: 'Opened x.com/i/bookmarks. Wait for it to load, then click Sync again.',
+        message: 'Opened X Bookmarks. Wait for it to load, then click Sync again.',
         archivedTotal: progress.archivedTotal,
       };
       return {
         ok: false,
         opened: true,
-        error: 'Opened x.com/i/bookmarks. Wait for it to load, then click Sync again.',
+        error: 'Opened X Bookmarks. Wait for it to load, then click Sync again.',
       };
     }
 
@@ -192,7 +190,7 @@ export default defineBackground(() => {
       const message =
         error instanceof TabSyncError
           ? error.message
-          : 'Could not reach the X bookmarks tab. Reload x.com/i/bookmarks, then try again.';
+          : 'Could not reach the X bookmarks tab. Reload X Bookmarks, then try again.';
       await finishRun('error', 0, 0, message);
       return { ok: false, error: message };
     }
@@ -224,7 +222,7 @@ export default defineBackground(() => {
       lastHeartbeat > 0 &&
       Date.now() - lastHeartbeat > HEARTBEAT_TIMEOUT_MS
     ) {
-      const message = 'The X tab stopped responding. Reload x.com/i/bookmarks and try again.';
+      const message = 'The X tab stopped responding. Reload X Bookmarks and try again.';
       await finishRun('error', progress.captured, progress.scrolls, message);
     }
     return { ...progress };

@@ -10,6 +10,8 @@ import type { ArchiveItem } from '@nestmark/core';
 import { Icon } from '../components/Icon';
 import { Avatar, BookmarkCard, PostText } from './BookmarkCard';
 import { formatNumber } from './format';
+import { listPreview } from './reading';
+import { Thumbnail } from './PostMedia';
 import './reader.css';
 
 const ROW = 124;
@@ -118,10 +120,7 @@ export function BookmarkFeed({ ids, total, items, heading, loadMore, ...post }: 
                     Reading…
                   </div>
                 );
-              const match = post.query.trim()
-                ? item.text.toLowerCase().indexOf(post.query.trim().toLowerCase())
-                : -1;
-              const preview = match > 48 ? '…' + item.text.slice(match - 28) : item.text;
+              const preview = listPreview(item, post.query);
               return (
                 <button
                   type="button"
@@ -141,15 +140,28 @@ export function BookmarkFeed({ ids, total, items, heading, loadMore, ...post }: 
                   <span className="post-meta">
                     <Avatar item={item} images={post.images} />
                     <strong>{item.author.name}</strong>
-                    {item.media.length > 0 && <Icon name="media" size={15} />}
+                    {item.media.length > 0 && !post.images && <Icon name="media" size={15} />}
                     {item.createdAt && Number.isFinite(Date.parse(item.createdAt)) && (
                       <time dateTime={item.createdAt}>
                         {shortDate.format(new Date(item.createdAt))}
                       </time>
                     )}
                   </span>
-                  <span className="excerpt" dir="auto">
-                    <PostText text={preview || 'Media post'} query={post.query} />
+                  <span className="row-summary">
+                    <span className="excerpt" dir="auto">
+                      {preview.title && (
+                        <strong>
+                          <PostText text={preview.title} query={post.query} />
+                        </strong>
+                      )}
+                      <span>
+                        <PostText
+                          text={preview.body || (preview.title ? '' : 'Media post')}
+                          query={post.query}
+                        />
+                      </span>
+                    </span>
+                    {post.images && !post.sample && <Thumbnail media={item.media} />}
                   </span>
                 </button>
               );

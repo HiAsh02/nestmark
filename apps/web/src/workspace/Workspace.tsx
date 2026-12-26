@@ -1,3 +1,4 @@
+import { embedded } from './environment';
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { Icon } from '../components/Icon';
 import { Logo } from '../components/Logo';
@@ -15,6 +16,29 @@ import './dialogs.css';
 type Panel = 'filters' | 'settings' | 'export' | 'organize';
 
 function EmptyLibrary({ pick, loadDemo }: { pick: () => void; loadDemo: () => void }) {
+  if (embedded)
+    return (
+      <div className="welcome">
+        <div>
+          <h1>Your bookmarks live here</h1>
+          <p>
+            Open X Bookmarks, then choose Sync X bookmarks in Nestmark. This page updates when the
+            scan finishes.
+          </p>
+          <a
+            className="btn btn--primary"
+            href="https://x.com/i/bookmarks"
+            target="_blank"
+            rel="noreferrer"
+          >
+            Open X Bookmarks <Icon name="external" size={16} />
+          </a>
+          <button className="btn" onClick={pick}>
+            Restore a backup
+          </button>
+        </div>
+      </div>
+    );
   return (
     <div className="welcome">
       <div>
@@ -45,7 +69,8 @@ function EmptyLibrary({ pick, loadDemo }: { pick: () => void; loadDemo: () => vo
 
 function storedImages() {
   try {
-    return localStorage.getItem('nestmark.remoteImages') === 'true';
+    const choice = localStorage.getItem('nestmark.remoteImages');
+    return choice === null ? embedded : choice === 'true';
   } catch {
     return false;
   }
@@ -166,7 +191,11 @@ export default function Workspace({ onNavigateHome }: { onNavigateHome: () => vo
         >
           <Icon name="menu" size={22} />
         </button>
-        <button className="home" aria-label="Back to Nestmark home" onClick={onNavigateHome}>
+        <button
+          className="home"
+          aria-label={embedded ? 'Refresh library' : 'Back to Nestmark home'}
+          onClick={onNavigateHome}
+        >
           <Logo />
         </button>
         <label className="search-field">
@@ -188,7 +217,7 @@ export default function Workspace({ onNavigateHome }: { onNavigateHome: () => vo
         <div className="bar-actions">
           <button className="btn btn--ghost" onClick={pick} disabled={!ready}>
             <Icon name="upload" />
-            Import
+            {embedded ? 'Restore' : 'Import'}
           </button>
           <button
             className="btn btn--primary"
@@ -274,6 +303,7 @@ export default function Workspace({ onNavigateHome }: { onNavigateHome: () => vo
             items={library.itemsById}
             query={library.debouncedQuery}
             images={images}
+            enableImages={() => toggleImages(true)}
             folders={library.foldersForSelect}
             loadMore={library.loadMore}
             onFile={library.handleFolderChange}
@@ -299,11 +329,12 @@ export default function Workspace({ onNavigateHome }: { onNavigateHome: () => vo
                   checked={images}
                   onChange={(e) => toggleImages(e.target.checked)}
                 />{' '}
-                Load remote images
+                {embedded ? 'Show X images' : 'Load remote images'}
               </label>
               <p>
-                Show avatars and previews from external image hosts. Those hosts receive requests
-                from this browser.
+                {embedded
+                  ? 'Avatars and previews load from the X image server. Your archive stays in this extension.'
+                  : 'Show avatars and previews from external image hosts. Those hosts receive requests from this browser.'}
               </p>
             </section>
             <section>
@@ -312,22 +343,32 @@ export default function Workspace({ onNavigateHome }: { onNavigateHome: () => vo
               </button>
               <p>Remove saved provider details and credentials from this browser.</p>
             </section>
-            <section>
-              <button
-                className="btn remove"
-                disabled={!hasItems || !ready}
-                onClick={() => {
-                  close();
-                  void archive.clear();
-                }}
-              >
-                Clear web workspace
-              </button>
-              <p>
-                Delete bookmarks on this site. Your extension library, AI settings and downloaded
-                files stay in place.
-              </p>
-            </section>
+            {embedded ? (
+              <section>
+                <strong>Extension library</strong>
+                <p>
+                  This workspace and the extension share your saved bookmarks. Use the extension
+                  popup to clear them.
+                </p>
+              </section>
+            ) : (
+              <section>
+                <button
+                  className="btn remove"
+                  disabled={!hasItems || !ready}
+                  onClick={() => {
+                    close();
+                    void archive.clear();
+                  }}
+                >
+                  Clear web workspace
+                </button>
+                <p>
+                  Delete bookmarks on this site. Your extension library, AI settings and downloaded
+                  files stay in place.
+                </p>
+              </section>
+            )}
           </div>
         </Modal>
       )}

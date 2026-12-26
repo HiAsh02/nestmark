@@ -239,8 +239,27 @@ try {
 
   const popup = await context.newPage();
   watch(popup, 'popup');
+  // A toolbar popup is first measured in a very narrow viewport. Opening
+  // popup.html in a desktop-size tab hid a regression caused by max-width:100vw.
+  await popup.setViewportSize({ width: 140, height: 600 });
   await popup.goto(`chrome-extension://${extensionId}/popup.html`);
   await popup.waitForSelector('#libraryCount');
+  const popupWidth = await popup.evaluate(() => document.body.offsetWidth);
+  assert(popupWidth === 380, 'the popup requests a usable width at initial layout');
+  await popup.setViewportSize({ width: popupWidth, height: 600 });
+  const checkPopupLayout = async () => {
+    const layout = await popup.evaluate(() => {
+      const app = document.querySelector('.app');
+      const labels = document.querySelectorAll('.brand-name, .version, .stat-label, button span, #openWorkspace span');
+      return {
+        fits: app.scrollWidth <= app.clientWidth && app.scrollHeight <= 600,
+        singleLine: Array.from(labels).every(el =>
+          el.getBoundingClientRect().height < parseFloat(getComputedStyle(el).lineHeight) * 1.35),
+      };
+    });
+    assert(layout.fits && layout.singleLine, 'popup fits without clipped or stacked controls');
+  };
+  await checkPopupLayout();
   await popup.waitForTimeout(400);
   assert((await popup.textContent('#statusText')) === 'Idle', 'popup starts idle');
   assert(await popup.isDisabled('#exportButton'), 'export is disabled for an empty library');
@@ -302,8 +321,22 @@ try {
   console.log(`popup after sync: count=${countText} status=${statusText}`);
   assert(countText === String(TWEETS.length), 'popup count updates');
   assert(statusText === 'Done', 'popup status becomes Done');
+  await checkPopupLayout();
   assert(!(await popup.isDisabled('#exportButton')), 'export is enabled after sync');
   await popup.screenshot({ path: join(tmpdir(), 'nestmark-popup-after-sync.png') });
+
+  // The embedded reader and its search worker must see the synced database before export.
+  const [workspace] = await Promise.all([
+    context.waitForEvent('page', { timeout: 10_000 }),
+    popup.click('#openWorkspace'),
+  ]);
+  watch(workspace, 'workspace');
+  await workspace.waitForURL('chrome-extension://' + extensionId + '/workspace.html');
+  await workspace.locator('.position').getByText('1 of ' + TWEETS.length).waitFor();
+  await workspace.getByRole('searchbox').fill('中文分词');
+  await workspace.locator('.post-body mark').filter({ hasText: '中文分词' }).first().waitFor();
+  await workspace.close();
+  await popup.bringToFront();
 
   // Verify the exported JSON archive contains the captured tweets.
   const [download] = await Promise.all([

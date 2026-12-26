@@ -331,6 +331,8 @@ function parseArchiveItem(
         : defaultSource,
   };
 
+  const title = cleanString(raw.articleTitle, 512);
+  if (title && text.split('\n').includes(title)) item.articleTitle = title;
   const createdAt = normalizeIsoDate(raw.createdAt);
   if (createdAt) item.createdAt = createdAt;
 
@@ -590,6 +592,9 @@ export function mergeItems(existing: ArchiveItem[], incoming: ArchiveItem[]): Me
       createdAt: recent.createdAt ?? other.createdAt,
       media: mergeMediaLists(prev.media, next.media),
     };
+    if (merged.articleTitle && !merged.text.split('\n').includes(merged.articleTitle)) {
+      delete merged.articleTitle;
+    }
     if (other.metrics) merged.metrics = { ...other.metrics, ...recent.metrics };
     if (prev.folderCleared) delete merged.folder;
     else if (prev.folder) {

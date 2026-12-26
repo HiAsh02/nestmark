@@ -54,6 +54,56 @@ describe('parseStatusHref', () => {
 });
 
 describe('parseTweetArticle', () => {
+  const preview = `<div><div data-testid="article-cover-image"><div></div><div>Article</div></div>
+    <div><div><div>示例标题</div></div><div><span>示例摘要</span></div></div></div>`;
+  const articleWith = (content: string) =>
+    `<article data-testid="tweet"><a href="/demo/status/33"><time datetime="2026-12-01"></time></a>${content}</article>`;
+  const noCover = `<div><div>
+    <div><div><div dir="ltr"><div role="img"><span aria-hidden="true"><svg></svg></span></div>Article</div></div>
+    <div dir="auto"><span>无封面的标题</span></div></div>
+    <div dir="auto"><span>无封面的摘要</span></div>
+  </div></div>`;
+
+  it('archives a text-only X Article without capturing the Article badge', () => {
+    const post = parseFixture(articleWith(noCover));
+    expect(post?.articleTitle).toBe('无封面的标题');
+    expect(post?.text).toBe('无封面的标题\n无封面的摘要');
+    expect(post?.media).toEqual([]);
+  });
+  it('keeps an introduction and excludes the action row for a coverless article', () => {
+    const content = '<div data-testid="tweetText">导语</div>' + noCover.replace('Article', '文章');
+    expect(parseFixture(articleWith(content + '<div role="group">Reply</div>'))?.text)
+      .toBe('导语\n\n无封面的标题\n无封面的摘要');
+  });
+  it('skips unrelated labels, reply controls, and nested previews', () => {
+    expect(parseFixture(articleWith(noCover.replace('Article', 'Promoted')))).toBeNull();
+    expect(parseFixture(articleWith('<div role="link">' + noCover + '</div>'))).toBeNull();
+    expect(parseFixture(articleWith('<div role="group">' + noCover + '</div>'))).toBeNull();
+  });
+
+  it('saves the title and excerpt of an X Article with no tweet text', () => {
+    expect(parseFixture(articleWith(preview))).toMatchObject({
+      articleTitle: '示例标题',
+      text: '示例标题\n示例摘要',
+    });
+  });
+  it('uses the handle when the only author label is a date', () => {
+    const html = articleWith(preview).replace(
+      '<a href="/demo/status/33"><time datetime="2026-12-01"></time></a>',
+      '<div data-testid="User-Name"><a href="/demo/status/33"><time datetime="2026-12-01">Dec 1</time></a></div>',
+    );
+    expect(parseFixture(html)?.author.name).toBe('demo');
+  });
+  it('keeps the introduction before the article preview and excludes unrelated text', () => {
+    const body = '<div data-testid="tweetText">导语<img alt="🌏"></div>';
+    const note = '<div data-testid="birdwatch-pivot">Unrelated note</div>';
+    expect(parseFixture(articleWith(body + preview + note))?.text).toBe('导语🌏\n\n示例标题\n示例摘要');
+  });
+  it('does not repeat the article title or include quoted articles', () => {
+    const body = '<div data-testid="tweetText">示例标题</div>';
+    expect(parseFixture(articleWith(body + preview))?.text).toBe('示例标题\n\n示例摘要');
+    expect(parseFixture(articleWith(body + '<div role="link">' + preview + '</div>'))?.text).toBe('示例标题');
+  });
   it('extracts text, author, media, metrics and dates', () => {
     const item = parseFixture();
     expect(item).not.toBeNull();

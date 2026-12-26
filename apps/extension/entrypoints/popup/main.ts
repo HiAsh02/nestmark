@@ -14,8 +14,8 @@ import type {
   StopSyncResponse,
 } from '../../lib/messages';
 
-const DEFAULT_WEB_APP_URL = 'https://hiash02.github.io/nestmark/app';
-const GENERATOR = 'nestmark-extension/0.1.0';
+const DEFAULT_WEB_APP_URL = 'https://hiash02.github.io/nestmark/app/';
+const GENERATOR = 'nestmark-extension/0.2.0';
 const POLL_MS = 650;
 
 const STATUS_LABEL: Record<SyncStatus, string> = {
@@ -44,7 +44,7 @@ const ui = {
   syncButton: byId<HTMLButtonElement>('syncButton'),
   syncLabel: byId<HTMLElement>('syncLabel'),
   exportButton: byId<HTMLButtonElement>('exportButton'),
-  openWorkspace: byId<HTMLButtonElement>('openWorkspace'),
+  webWorkspace: byId<HTMLAnchorElement>('webWorkspace'),
   openMedia: byId<HTMLButtonElement>('openMedia'),
   clearButton: byId<HTMLButtonElement>('clearButton'),
   clearLabel: byId<HTMLElement>('clearLabel'),
@@ -169,6 +169,7 @@ async function loadSettings(): Promise<void> {
     webAppUrl = DEFAULT_WEB_APP_URL;
   }
   ui.webAppInput.value = webAppUrl;
+  ui.webWorkspace.href = webAppUrl;
 }
 
 async function handleSyncClick(): Promise<void> {
@@ -258,14 +259,6 @@ async function handleClearClick(): Promise<void> {
   }
 }
 
-async function handleOpenWorkspace(): Promise<void> {
-  try {
-    await browser.tabs.create({ url: webAppUrl });
-  } catch (error) {
-    showToast(error instanceof Error ? error.message : 'Could not open the workspace.');
-  }
-}
-
 async function handleOpenMedia(): Promise<void> {
   try {
     await browser.tabs.create({ url: browser.runtime.getURL('/media.html') });
@@ -282,6 +275,7 @@ function handleWebAppUrlChange(): void {
     return;
   }
   webAppUrl = next;
+  ui.webWorkspace.href = next;
   ui.webAppInput.value = next;
   void browser.storage.local.set({ webAppUrl: next });
   showToast('Workspace URL saved.');
@@ -291,7 +285,6 @@ function bindEvents(): void {
   ui.syncButton.addEventListener('click', () => void handleSyncClick());
   ui.exportButton.addEventListener('click', () => void handleExport());
   ui.clearButton.addEventListener('click', () => void handleClearClick());
-  ui.openWorkspace.addEventListener('click', () => void handleOpenWorkspace());
   ui.openMedia.addEventListener('click', () => void handleOpenMedia());
   ui.webAppInput.addEventListener('change', handleWebAppUrlChange);
   window.addEventListener('pagehide', () => {

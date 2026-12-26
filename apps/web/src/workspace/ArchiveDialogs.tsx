@@ -1,3 +1,4 @@
+import { embedded } from './environment';
 import { useState } from 'react';
 import { createArchive, toJson, toCsv, toMarkdown, type Archive } from '@nestmark/core';
 import { Modal } from '../components/Modal';
@@ -61,8 +62,10 @@ export function ImportDialog({ pendingImport, close, runImport }: ImportProps) {
       </div>
       <p className="import-note">
         Bookmarks already in your library are merged. Existing folders and tags are kept. Built-in
-        samples are excluded when importing real bookmarks. Remote images load only if enabled in
-        settings.
+        samples are excluded when importing real bookmarks.{' '}
+        {embedded
+          ? 'This restores bookmarks into the extension library. You can turn off X images in settings.'
+          : 'Remote images load only if enabled in settings.'}
       </p>
       {pendingImport.warnings.length > 0 && (
         <details className="import-warnings">

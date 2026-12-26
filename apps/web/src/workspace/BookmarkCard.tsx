@@ -2,7 +2,9 @@ import { useState } from 'react';
 import type { ArchiveItem } from '@nestmark/core';
 import { Dropdown } from '../components/Dropdown';
 import { Icon } from '../components/Icon';
-import { formatCompact, formatDate, hostnameOf, initials } from './format';
+import { formatCompact, formatDate, initials } from './format';
+import { allowedImage, readingParts } from './reading';
+import PostMedia from './PostMedia';
 
 export function Avatar({ item, images }: { item: ArchiveItem; images: boolean }) {
   const [failed, setFailed] = useState(false);
@@ -10,7 +12,7 @@ export function Avatar({ item, images }: { item: ArchiveItem; images: boolean })
   const tone = Array.from(item.author.handle).reduce((sum, c) => sum + c.charCodeAt(0), 0) % 5;
   return (
     <span aria-hidden="true" className="avatar" data-tone={tone}>
-      {images && avatarUrl && !failed ? (
+      {images && allowedImage(avatarUrl) && !failed ? (
         <img
           src={avatarUrl}
           alt=""
@@ -42,6 +44,7 @@ interface Props {
   item: ArchiveItem;
   query: string;
   images: boolean;
+  enableImages?: () => void;
   sample?: boolean;
   folders?: string[];
   onFile?: (id: string, folder: string | null) => void;
@@ -53,13 +56,15 @@ export function BookmarkCard({
   item,
   query,
   images,
+  enableImages,
   sample,
   folders,
   onFile,
   onCreate,
   onRemove,
 }: Props) {
-  const { author, text, media, metrics, folder, id } = item;
+  const { author, text, metrics, folder, id } = item;
+  const { intro, title, excerpt } = readingParts(item);
   const stats = ['likes', 'reposts', 'replies', 'bookmarks', 'views'] as const;
   const lang = /[\u4e00-\u9fff]/.test(text) ? 'zh' : undefined;
   return (
@@ -71,60 +76,35 @@ export function BookmarkCard({
           <span>@{author.handle}</span>
         </div>
       </header>
-      <p className="post-body" dir="auto" lang={lang}>
-        <PostText text={text || 'Media post'} query={query} />
-      </p>
-      {media.length > 0 && (
-        <p className="media-note">
-          {item.source === 'demo'
-            ? 'Example attachments'
-            : 'Saved links only. Download media in the extension.'}
-        </p>
-      )}
-      {media.map((m, i) => {
-        const src = m.thumbnailUrl ?? (m.type === 'image' ? m.url : null);
-        const label =
-          m.type === 'link'
-            ? hostnameOf(m.url)
-            : (m.type === 'video' || m.type === 'gif') && !m.downloadUrl
-              ? 'Poster link'
-              : m.type.toUpperCase();
-        const content = (
-          <>
-            {images && src && m.type !== 'link' && (
-              <img
-                src={src}
-                alt={m.alt ?? ''}
-                onError={(e) => {
-                  e.currentTarget.hidden = true;
-                }}
-                loading="lazy"
-                referrerPolicy="no-referrer"
-              />
+      <div className="post-body" lang={lang}>
+        {intro
+          .split(/\n{2,}/)
+          .filter(Boolean)
+          .map((part, i) => (
+            <p key={i} dir="auto">
+              <PostText text={part} query={query} />
+            </p>
+          ))}
+        {title && (
+          <div className="article-preview">
+            <h2 dir="auto">
+              <PostText text={title} query={query} />
+            </h2>
+            {excerpt && (
+              <p dir="auto">
+                <PostText text={excerpt} query={query} />
+              </p>
             )}
-            <span>
-              <Icon name={m.type === 'link' ? 'external' : 'media'} />
-              {label}
-              {m.alt ? ' · ' + m.alt : ''}
-            </span>
-          </>
-        );
-        return sample || item.source === 'demo' ? (
-          <div className="attachment" key={i}>
-            {content}
           </div>
-        ) : (
-          <a
-            className="attachment"
-            key={i}
-            href={m.downloadUrl ?? m.url}
-            target="_blank"
-            rel="noopener noreferrer"
-          >
-            {content}
-          </a>
-        );
-      })}
+        )}
+      </div>
+      <PostMedia
+        key={String(images)}
+        item={item}
+        images={images}
+        sample={sample}
+        enableImages={enableImages}
+      />
       {item.tags?.length ? (
         <div className="post-tags">
           {item.tags.map((tag) => (

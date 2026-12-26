@@ -1,28 +1,29 @@
 # Nestmark
 
-**Your X bookmarks, finally yours.** An open-source, local-first archive for X bookmarks: a lightweight browser extension captures them from your signed-in bookmarks timeline, resolves downloadable videos, GIFs and images, and a static website workspace searches, organizes and exports them entirely inside your browser.
+**Your X bookmarks, finally yours.** An open-source, local-first archive for X bookmarks: a lightweight browser extension captures them from your signed-in bookmarks timeline, resolves downloadable videos, GIFs and images, and a built-in workspace searches, organizes and exports them in the same browser.
 
 No account. No backend. No telemetry. No subscription. MIT licensed.
 
 **Live website:** https://hiash02.github.io/nestmark/ · **Workspace:** https://hiash02.github.io/nestmark/app
 
-中文简介：Nestmark 是一个开源、本地优先的 X（Twitter）书签归档工具，由「浏览器扩展 + 纯静态网页工作台」组成。扩展负责从已登录的 X 书签页抓取书签并捕获视频、GIF、原图等媒体地址，内置 Media library 可直接把最佳画质 MP4 / GIF（以 MP4 循环格式保存）/ 原图交给浏览器下载；网站在浏览器本地完成导入、全文搜索、文件夹整理、BYOK AI 分类和 JSON / Markdown / CSV 导出。归档和搜索在本地完成。媒体请求会访问 X，开启远程图片会访问图片来源，使用 AI 会将所选书签内容和文件夹信息发送给你配置的服务商。
+中文简介：Nestmark 是一个开源、本地优先的 X（Twitter）书签归档工具，同步后点扩展里的「Open workspace」即可阅读、搜索和整理，无需手动导入。网页版数据独立，可用 JSON 备份跨设备迁移。扩展负责从已登录的 X 书签页抓取书签并捕获视频、GIF、原图等媒体地址，内置 Media library 可直接把最佳画质 MP4 / GIF（以 MP4 循环格式保存）/ 原图交给浏览器下载；网站在浏览器本地完成导入、全文搜索、文件夹整理、BYOK AI 分类和 JSON / Markdown / CSV 导出。归档和搜索在本地完成。媒体请求会访问 X，开启远程图片会访问图片来源，使用 AI 会将所选书签内容和文件夹信息发送给你配置的服务商。
 
 ---
 
-## Current status (v0.1.0 MVP)
+## Current status (extension v0.2.0)
 
 This repository contains a working, buildable MVP. It is honest about what is finished and what still needs live testing:
 
 **Features and test coverage**
 
 - **Extension (Manifest V3, WXT + TypeScript)**
-  - Captures bookmarks from the rendered `x.com/i/bookmarks` timeline from the top while auto-scrolling, parses text, author, timestamp, media, link cards and engagement metrics, deduplicates, and stores the results in extension IndexedDB. A scan ending after no new rows appear does not guarantee that X rendered every bookmark. Leaving the timeline interrupts the scan.
+  - Captures bookmarks from the top of the rendered Bookmarks timeline (`x.com/i/bookmarks` or the Bookmarks tab in `x.com/i/history`) while auto-scrolling, parses text, visible article titles and excerpts, author, timestamp, media, link cards and engagement metrics, deduplicates, and stores the results in extension IndexedDB. A scan ending after no new rows appear does not guarantee that X rendered every bookmark. Leaving the timeline interrupts the scan.
   - A `MAIN`-world hook passively observes X's own GraphQL responses (`Bookmarks`, `TweetDetail`, `TweetResult*`, etc.) on Bookmarks and post detail pages, even outside a scan. Only saved bookmarks receive persistent metadata. The hook extracts direct media data: every `video/mp4` and HLS variant, the best-bitrate MP4 URL, poster, duration, dimensions, photo original/small URLs, GIF (stored by X as silent MP4) and retweet media. It never calls X's private API itself or blocks page requests.
   - **Media library page** (`media.html`, opened from the popup): filters all/videos & GIFs/images, lists media-bearing bookmarks, supports select-all, bulk and per-post downloads, a 2-worker download queue, per-row status, and retry after opening an uncached post on X.
   - Downloads stream directly from X's CDN through the browser download manager into `Downloads/nestmark/<handle>/<tweetId>-video.mp4` (or `-gif.mp4`, `-N.jpg`, etc.). No memory buffering, no server, no re-encoding. Media cache avoids repeat lookups.
   - Fallback resolver uses X's public embed endpoint (`cdn.syndication.twimg.com/tweet-result`) for posts without captured media. X aggressively bot-protects this endpoint (403/429 observed in testing); when it fails, the UI asks you to open the post on X once so the hook captures it, then retry.
-  - Popup supports Sync / Stop, library count, Export JSON, Media library, two-step Clear, configurable workspace URL, and opening the workspace.
+  - **Open workspace** opens the packaged reader and shares the extension's existing IndexedDB library. A completed scan refreshes open readers. X images are enabled by default in this view and can be disabled in settings.
+  - The popup also offers Sync / Stop, an archive count, JSON backup, Media library and two-step Clear. Its optional website link is separate.
   - The browser smoke test targets a simulated `x.com/i/bookmarks` timeline and GraphQL fixture: auto-scroll capture, late/early postMessage handshake replay, 10 tweets including Chinese text and metrics, video enrichment (highest-bitrate MP4 from 3 variants), Media library counts/filter/download initiation, JSON export, and clear. `npm run smoke:extension` covers all of it.
 - **Website workspace (`/app`, React + Vite + TypeScript, pure client-side)**
   - Imports Nestmark JSON and NDJSON archives by file picker or drag-and-drop; merges without losing existing folders/tags or downgrading captured media to poster placeholders.
@@ -38,14 +39,14 @@ This repository contains a working, buildable MVP. It is honest about what is fi
 
 **Not yet verified or not implemented**
 
-- **Live signed-in X capture**: the DOM parser and GraphQL hook target X's current structures and were tested against faithful fixtures, not a live X account. X changes its DOM and GraphQL shapes regularly; expect selector/parser maintenance. If a real GraphQL bookmark response differs, media capture degrades to DOM placeholders and the public fallback resolver.
+- **Live signed-in X capture** depends on the rendered page. X can change the structure of posts, media links and article previews. Captured article summaries only contain the text visible on the timeline.
 - **Beyond the scroll ceiling**: the MVP captures what X renders as the bookmarks timeline scrolls. It does **not** yet replay X's internal cursor API to go past X's ~3,200-item scroll cap.
 - **Media download scope**: native tweet photos, videos and animated GIFs are supported. Media inside cards (some video cards), X Spaces audio, HLS-only videos without a progressive MP4, live streams, and age-restricted/protected posts without opening them while signed in are not directly supported. There is no quality picker yet — Nestmark always picks the highest-bitrate `video/mp4` variant.
 - **GIF format**: X stores animated GIFs as silent MP4 loops. Nestmark saves that native file as `.mp4` (same default as Media Harvest, Twivido, yt-dlp and gallery-dl). Converting to a real `.gif` would require ffmpeg/ffmpeg.wasm and is intentionally out of scope for the zero-backend, small-bundle MVP. Cobalt does server-side GIF conversion with ffmpeg.
-- **Direct extension → workspace handoff**: the MVP flow is Sync → Export JSON → Import/drop into the workspace. Media downloading lives in the extension's Media library; the workspace has no bridge to trigger extension downloads yet.
+- **Multi-device use** requires a JSON backup. The optional web workspace has its own browser storage.
 - **Firefox / Safari**: Chromium (Chrome, Edge, Brave, Arc) is the first target. A Firefox build script exists (`npm run build:extension:firefox`) but is untested; Safari is unsupported.
 - **BYOK AI** was tested with a mocked provider response, not a live paid API key; live use requires an OpenAI-compatible endpoint that allows browser (CORS) requests.
-- **Not in scope for v0.1**: likes/following/lists sync, bulk destructive actions (unfollow, delete tweets, unlike), scheduled sync, cloud/multi-device sync, mobile apps.
+- **Not in scope for v0.2**: likes/following/lists sync, bulk destructive actions (unfollow, delete tweets, unlike), scheduled sync, cloud/multi-device sync, mobile apps.
 
 ---
 
@@ -55,6 +56,7 @@ This repository contains a working, buildable MVP. It is honest about what is fi
 flowchart LR
   X["x.com/i/bookmarks (signed-in tab)"] --> EXT["Extension capture (DOM + MAIN-world GraphQL hook)"]
   EXT --> EDB[("Extension IndexedDB: items + media cache")]
+  EDB --> Reader["Built-in workspace and local search"]
   EDB --> JSON["Export .nestmark.json"]
   JSON --> WS["Static website /app"]
   WS --> WDB[("Browser IndexedDB")]
@@ -105,22 +107,22 @@ On a phone or tablet, transfer a JSON archive from your desktop and use **Import
 1. Run `npm run build:extension`. The unpacked build is written to `apps/extension/.output/chrome-mv3`.
 2. Open `chrome://extensions` (or `edge://extensions`) and enable **Developer mode**.
 3. Choose **Load unpacked** and select `apps/extension/.output/chrome-mv3`.
-4. Open `x.com/i/bookmarks` while signed in.
+4. Open `x.com/i/bookmarks` while signed in. If X redirects to History, keep **Bookmarks** selected and wait for your posts to appear.
 5. Click the Nestmark toolbar icon and press **Sync X bookmarks**. Keep the tab open; the popup shows progress and stops when the timeline stops growing. X's own GraphQL responses are captured passively while scrolling, giving videos/GIFs direct MP4 URLs and photos original-size URLs.
-6. Press **Export JSON** in the popup and import/drop that file into `/app`.
+6. Press **Open workspace** to browse your saved posts. **Export JSON** creates a backup for another device or the optional website.
 
 ### 3. Download videos, GIFs and images
 
-- In the popup, press **Media library · download videos, GIFs & images**.
+- In the popup, press **Media library**.
 - Filter **All media**, **Videos & GIFs**, or **Images**, pick individual posts or **Select all**, then press **Download selected** (or the per-row **Download** button).
 - Files are saved by the browser to `Downloads/nestmark/<handle>/`:
   - video: highest-bitrate `video/mp4`, filename `<tweetId>-video.mp4` (multi-media posts get `-1`, `-2`, …);
   - GIF: X's native silent MP4 loop, `<tweetId>-gif.mp4`;
   - image: original-size `<tweetId>.<ext>` (`name=orig`).
 - For posts synced before this feature existed (or if X blocked the public fallback), the row shows **Needs capture on X** or an error with **Open on X ↗**. Open that post once in the same browser, return to the Media library, and press **Retry**. The hook caches its media and the download starts without leaving your browser.
-- **Workspace URL**: the popup and Media library default to the hosted workspace at `https://hiash02.github.io/nestmark/app`. Change it in the popup's **Settings** if you self-host or want to use the local Vite dev server (`http://localhost:5173/app`).
+- Both **Open workspace** links open the local extension view. The secondary website link under **Settings** is configurable for self-hosting.
 
-The two copies are independent. **Clear local library** in the extension removes bookmarks, sync history and the media cache. **Clear web workspace** removes the site’s bookmarks. **Forget AI settings & key** deletes saved provider settings. Neither clears downloaded files. Close X tabs to discard temporary page buffers.
+The extension and its bundled workspace use one library. The website keeps an independent copy. **Clear local library** in the extension removes bookmarks, sync history and the media cache. **Clear web workspace** removes the site’s bookmarks. **Forget AI settings & key** deletes saved provider settings. Neither clears downloaded files. Close X tabs to discard temporary page buffers.
 
 ---
 
@@ -278,7 +280,7 @@ Cobalt-style real `.gif` conversion, quality pickers, and HLS remuxing are delib
 1. **Cursor-based deep sync** for X bookmarks to go beyond the ~3,200 scroll cap, with fallback to the current DOM capture.
 2. **Live X verification** of the GraphQL hook and DOM parser against real signed-in accounts; fixture updates as X changes.
 3. **Media upgrades**: optional video quality picker, media-card/Spaces support, and an optional ffmpeg.wasm `.gif` converter outside the default bundle.
-4. **Direct extension → workspace handoff** (encrypted local transfer or bridge) while keeping Export JSON as the durable fallback.
+4. Improve article previews and offline access for saved media.
 5. **More sync scopes**: likes, own posts.
 6. **Firefox** build and store publishing; Chrome Web Store and Edge Add-ons listings.
 7. **SEO content surface** on the static site: guides, honest comparisons, and client-side tools that work on exported archives.

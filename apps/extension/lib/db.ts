@@ -35,6 +35,20 @@ interface NestmarkExtensionDB extends DBSchema {
 const DB_NAME = 'nestmark-extension';
 const DB_VERSION = 2;
 
+export const LIBRARY_CHANNEL = 'nestmark-archive-changed';
+
+// Workers cannot write localStorage. Signal only after the transaction commits.
+export function notifyWorkspace(): void {
+  if (typeof BroadcastChannel === 'undefined') return;
+  try {
+    const channel = new BroadcastChannel(LIBRARY_CHANNEL);
+    channel.postMessage('refresh');
+    channel.close();
+  } catch {
+    // Reopening the library always reads directly from IndexedDB.
+  }
+}
+
 let dbPromise: Promise<IDBPDatabase<NestmarkExtensionDB>> | null = null;
 
 export function getDb(): Promise<IDBPDatabase<NestmarkExtensionDB>> {
@@ -109,6 +123,7 @@ export async function finishSync(
   await tx.store.put({ key: 'lastAttempt', value: { ...summary, status } });
   if (status === 'complete') await tx.store.put({ key: 'lastSync', value: summary });
   await tx.done;
+  notifyWorkspace();
   return true;
 }
 
@@ -134,6 +149,7 @@ export async function clearItems(): Promise<void> {
   await tx.objectStore('meta').clear();
   await tx.objectStore('media').clear();
   await tx.done;
+  notifyWorkspace();
 }
 
 export async function getMeta<T>(key: string): Promise<T | undefined> {

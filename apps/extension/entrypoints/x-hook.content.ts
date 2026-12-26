@@ -1,5 +1,6 @@
 import { defineContentScript } from 'wxt/utils/define-content-script';
 import { mergeMediaLists, type MediaItem } from '@nestmark/core';
+import { isMediaPage } from '../lib/x-routes';
 import { extractMediaFromGraphql, isRelevantGraphqlUrl } from '../lib/x-media';
 
 const CAPTURE_SOURCE = 'nestmark-x-capture';
@@ -17,7 +18,7 @@ function postMedia(media: Record<string, MediaItem[]>): void {
 }
 
 function inScope(): boolean {
-  return /^\/i\/bookmarks\/?$|^\/[^/]+\/status\/\d+/.test(window.location.pathname);
+  return isMediaPage(window.location.pathname);
 }
 
 function publish(payload: unknown): void {

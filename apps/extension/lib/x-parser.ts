@@ -50,6 +50,52 @@ function textOf(element: Element | null | undefined): string {
   return raw.replace(/\r\n?/g, '\n').replace(/[ \t]+\n/g, '\n').trim();
 }
 
+function readableText(node: Element | null): string {
+  if (!node?.querySelector('img[alt]')) return textOf(node);
+  const copy = node.cloneNode(true) as Element;
+  for (const img of copy.querySelectorAll('img[alt]')) {
+    img.replaceWith(img.getAttribute('alt') ?? '');
+  }
+  for (const br of copy.querySelectorAll('br')) br.replaceWith('\n');
+  return textOf(copy);
+}
+
+function articlePreview(article: Element): Element[] {
+  // Both layouts render the title and excerpt outside tweetText.
+  const cover = article.querySelector('[data-testid="article-cover-image"]');
+  if (cover && cover.closest('article') === article && !cover.closest('[role="link"]')) {
+    const preview = cover.nextElementSibling;
+    if (preview && !preview.matches('[data-testid], [role]')) {
+      return Array.from(preview.children)
+        .slice(0, 2)
+        .filter(node => node.tagName === 'DIV' && !node.matches('[role], [data-testid]'));
+    }
+  }
+
+  // Without a cover X renders a badge beside the title, then a sibling
+  // excerpt. Never fall back to the full row (author, buttons, quotes).
+  for (const title of article.querySelectorAll('div[dir="auto"]')) {
+    if (title.closest('article') !== article ||
+        title.closest('[role="link"], [role="group"], [data-testid="User-Name"], [data-testid="tweetText"]')) continue;
+    const badge = title.previousElementSibling;
+    const excerpt = title.parentElement?.nextElementSibling;
+    if (!badge?.querySelector('[role="img"]') || !excerpt?.matches('div[dir="auto"]')) continue;
+    if (/^(Article|文章|长文|長文)$/i.test(textOf(badge))) return [title, excerpt];
+  }
+  return [];
+}
+
+function postText(article: Element): Pick<ArchiveItem, 'text' | 'articleTitle'> {
+  const body = readableText(
+    article.querySelector('[data-testid="tweetText"]') ?? article.querySelector('div[lang]'),
+  );
+  const preview = articlePreview(article).map(readableText);
+  const parts = preview.filter(part => part && !body.includes(part));
+  const text = [body, [...new Set(parts)].join('\n')].filter(Boolean).join('\n\n');
+  const title = preview[0];
+  return title && text.split('\n').includes(title) ? { text, articleTitle: title } : { text };
+}
+
 function absoluteHttpUrl(raw: string | null | undefined): string | undefined {
   if (!raw) return undefined;
   const trimmed = raw.trim();
@@ -190,9 +236,11 @@ function parseAuthor(article: Element, status: ParsedStatusHref): ArchiveItem['a
   }
   if (!handle) handle = 'unknown';
 
+  const timeLabel = textOf(userName?.querySelector('time'));
   const name =
     [...lines, ...spanTexts].find(
       (line) =>
+        line !== timeLabel &&
         !line.startsWith('@') &&
         !line.includes('@') &&
         line !== '·' &&
@@ -239,18 +287,7 @@ export function parseTweetArticle(
   if (!status) return null;
 
   const author = parseAuthor(article, status);
-  const tweetText =
-    article.querySelector('[data-testid="tweetText"]') ??
-    article.querySelector('div[lang]');
-  let content = tweetText;
-  if (tweetText?.querySelector('img[alt]')) {
-    content = tweetText.cloneNode(true) as Element;
-    for (const img of content.querySelectorAll('img[alt]')) {
-      img.replaceWith(img.getAttribute('alt') ?? '');
-    }
-    for (const br of content.querySelectorAll('br')) br.replaceWith('\n');
-  }
-  const text = textOf(content);
+  const { text, articleTitle } = postText(article);
   const media = parseMedia(article);
   if (!text && media.length === 0) return null;
 
@@ -267,6 +304,7 @@ export function parseTweetArticle(
     url: tweetUrl(author.handle, status.id),
     author,
     text,
+    ...(articleTitle ? { articleTitle } : {}),
     capturedAt,
     media,
     source: 'bookmarks',
@@ -279,12 +317,14 @@ export function parseTweetArticle(
 export function parseTweetsFromDocument(
   root: ParentNode,
   capturedAt: string = new Date().toISOString(),
+  { requireBookmark = false }: { requireBookmark?: boolean } = {},
 ): ArchiveItem[] {
   const items: ArchiveItem[] = [];
   const seen = new Set<string>();
   const timeline = root.querySelector('[data-testid="primaryColumn"]') ?? root;
   for (const article of Array.from(timeline.querySelectorAll('article[data-testid="tweet"]'))) {
     if (article.closest('aside, [role="dialog"], [data-testid="sidebarColumn"]')) continue;
+    if (requireBookmark && !article.querySelector('[data-testid="removeBookmark"]')) continue;
     const item = parseTweetArticle(article, capturedAt);
     if (!item || seen.has(item.id)) continue;
     seen.add(item.id);

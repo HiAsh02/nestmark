@@ -1,3 +1,4 @@
+import { embedded } from './environment';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useResults } from './useResults';
 import { deleteItem, updateItemFolder, watchLibrary } from './db';
@@ -135,7 +136,9 @@ export function useLibrary(showToast: (text: string) => void, onExternalChange: 
       try {
         if (
           !window.confirm(
-            'Remove this bookmark from the web workspace? The extension and X will keep their copies.',
+            embedded
+              ? 'Remove this bookmark and its media links from the extension? It stays on X and can return on the next sync.'
+              : 'Remove this bookmark from the web workspace? The extension and X will keep their copies.',
           )
         )
           return;

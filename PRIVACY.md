@@ -2,7 +2,7 @@
 
 Last updated: 2026-12-26
 
-Nestmark is an open-source, local-first bookmark archive made of a browser extension and a static website workspace. This policy describes what data the software handles and where it goes.
+Nestmark is an open-source, local-first bookmark archive made of a browser extension with a built-in workspace and an optional static website. This policy describes what data the software handles and where it goes.
 
 ## Summary
 
@@ -12,7 +12,11 @@ Nestmark is an open-source, local-first bookmark archive made of a browser exten
 
 ## Browser extension
 
-The Nestmark extension reads the bookmarks timeline rendered on `x.com/i/bookmarks` in a tab where you are already signed in, only after you click **Sync** in the extension popup. It extracts the visible post text, author name/handle/avatar URL, timestamp, media URLs, link cards and engagement counts, then stores them in the extension's local IndexedDB.
+The Nestmark extension reads the bookmarks timeline rendered on `x.com/i/bookmarks` or the selected Bookmarks tab at `x.com/i/history` in a tab where you are already signed in, only after you click **Sync** in the extension popup. It extracts the visible post text, article titles and excerpts, author name/handle/avatar URL, timestamp, media URLs, link cards and engagement counts, then stores them in the extension's local IndexedDB.
+
+**Open workspace** reads the extension's existing IndexedDB library in a packaged page. An open reader receives a local refresh notification when a scan finishes. The notification contains no bookmarks. Folder changes, restored backups and removals in this page affect the extension library. They do not change X or the separate website.
+
+The built-in reader displays avatars and previews from `pbs.twimg.com` by default. These requests expose your IP address and the requested file to X. Turn off **Show X images** in workspace settings to disable them. Video playback uses X's video server. No image or video is included in a JSON backup.
 
 On X Bookmarks and post detail pages, a passive hook observes selected media responses, even outside a sync. It holds recent URLs, dimensions, durations and video variants in a bounded page buffer. Only media for saved bookmarks is persisted to IndexedDB. Search and user timelines are excluded. Reload or close X tabs to discard their page buffers. The hook makes no additional requests.
 

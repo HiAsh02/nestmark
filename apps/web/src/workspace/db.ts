@@ -1,3 +1,5 @@
+import { getDb, LIBRARY_CHANNEL, upsertItems } from '../../../extension/lib/db';
+import { embedded } from './environment';
 import { createDemoArchive, mergeItems, type ArchiveItem } from '@nestmark/core';
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 
@@ -34,7 +36,15 @@ export function watchLibrary(onChange: () => void): () => void {
     if (event.key === CHANGE_KEY || event.key === null) onChange();
   };
   window.addEventListener('storage', storage);
-  return () => window.removeEventListener('storage', storage);
+  const updates =
+    embedded && typeof BroadcastChannel !== 'undefined'
+      ? new BroadcastChannel(LIBRARY_CHANNEL)
+      : null;
+  if (updates) updates.onmessage = onChange;
+  return () => {
+    updates?.close();
+    window.removeEventListener('storage', storage);
+  };
 }
 
 let dbPromise: Promise<IDBPDatabase<LibraryDB>> | null = null;
@@ -54,23 +64,24 @@ export function openLibraryDb(): Promise<IDBPDatabase<LibraryDB>> {
 }
 
 export async function getAllItems(): Promise<ArchiveItem[]> {
-  const db = await openLibraryDb();
-  return db.getAll('items');
+  if (embedded) return (await getDb()).getAll('items');
+  return (await openLibraryDb()).getAll('items');
 }
 
 /** Returns items in the exact order of the requested ids (missing ids are skipped). */
 export async function getItems(ids: string[]): Promise<ArchiveItem[]> {
   if (ids.length === 0) return [];
-  const db = await openLibraryDb();
-  const tx = db.transaction('items', 'readonly');
+  const tx = embedded
+    ? (await getDb()).transaction('items', 'readonly')
+    : (await openLibraryDb()).transaction('items', 'readonly');
   const rows = await Promise.all(ids.map((id) => tx.store.get(id)));
   await tx.done;
   return rows.filter((item): item is ArchiveItem => Boolean(item));
 }
 
 export async function countItems(): Promise<number> {
-  const db = await openLibraryDb();
-  return db.count('items');
+  if (embedded) return (await getDb()).count('items');
+  return (await openLibraryDb()).count('items');
 }
 
 export interface ImportResult {
@@ -86,8 +97,14 @@ export async function importItems(
   incoming: ArchiveItem[],
   onProgress?: (processed: number, total: number) => void,
 ): Promise<ImportResult> {
-  const db = await openLibraryDb();
   const real = incoming.filter((item) => !isSample(item));
+  if (embedded) {
+    if (!real.length) throw new Error('Choose a backup of your own bookmarks.');
+    const result = await upsertItems(real);
+    notifyChange();
+    return { ...result, unchanged: real.length - result.added - result.updated };
+  }
+  const db = await openLibraryDb();
   const records = real.length ? real : incoming;
   const tx = db.transaction('items', 'readwrite');
   let added = 0;
@@ -140,8 +157,9 @@ interface FolderChange {
 
 // Check reviewed assignments against the current rows in the write transaction.
 export async function updateFolders(changes: FolderChange[]): Promise<ArchiveItem[]> {
-  const db = await openLibraryDb();
-  const tx = db.transaction('items', 'readwrite');
+  const tx = embedded
+    ? (await getDb()).transaction('items', 'readwrite')
+    : (await openLibraryDb()).transaction('items', 'readwrite');
   const rows: ArchiveItem[] = [];
   for (const { id, folder, expected } of changes) {
     const existing = await tx.store.get(id);
@@ -178,12 +196,19 @@ export async function updateItemFolder(
 }
 
 export async function deleteItem(id: string): Promise<void> {
-  const db = await openLibraryDb();
-  await db.delete('items', id);
+  if (embedded) {
+    const tx = (await getDb()).transaction(['items', 'media'], 'readwrite');
+    await tx.objectStore('items').delete(id);
+    await tx.objectStore('media').delete(id);
+    await tx.done;
+  } else {
+    await (await openLibraryDb()).delete('items', id);
+  }
   notifyChange();
 }
 
 export async function clearLibrary(): Promise<void> {
+  if (embedded) throw new Error('Use the extension popup to clear its library.');
   const db = await openLibraryDb();
   await db.clear('items');
   notifyChange();

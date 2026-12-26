@@ -4,6 +4,7 @@ import {
   type ArchiveItem,
   type MediaItem,
 } from '@nestmark/core';
+import { BOOKMARKS_URL } from '../../lib/x-routes';
 import { getAllItems } from '../../lib/db';
 import type {
   MediaCacheUpdatedEvent,
@@ -46,7 +47,6 @@ interface RowRefs {
 }
 
 const PAGE_SIZE = 60;
-const DEFAULT_WEB_APP_URL = 'https://hiash02.github.io/nestmark/app';
 const ALL_VISUAL_TYPES: MediaDownloadType[] = ['video', 'gif', 'image'];
 
 function byId<T extends HTMLElement>(id: string): T {
@@ -68,7 +68,6 @@ function createEl<K extends keyof HTMLElementTagNameMap>(
 
 const ui = {
   librarySummary: byId<HTMLElement>('librarySummary'),
-  openWorkspace: byId<HTMLButtonElement>('openWorkspace'),
   statPosts: byId<HTMLElement>('statPosts'),
   statMotion: byId<HTMLElement>('statMotion'),
   statImages: byId<HTMLElement>('statImages'),
@@ -108,7 +107,6 @@ let queueFinished = 0;
 let queueSucceeded = 0;
 let queueFailed = 0;
 
-let webAppUrl = DEFAULT_WEB_APP_URL;
 let toastTimer: number | undefined;
 let queueHideTimer: number | undefined;
 let lastFocusRefresh = 0;
@@ -399,7 +397,7 @@ function renderList(): void {
     if (noMedia) {
       ui.emptyTitle.textContent = 'No media in your archive yet.';
       ui.emptyText.textContent =
-        'Run Sync on x.com/i/bookmarks with the Nestmark extension. Videos, GIFs and images captured from X will show up here, ready to download.';
+        'Run Sync on the Bookmarks tab in X with the Nestmark extension. Videos, GIFs and images captured from X will show up here, ready to download.';
       ui.openBookmarks.hidden = false;
     } else {
       ui.emptyTitle.textContent = 'Nothing in this view.';
@@ -545,18 +543,6 @@ function startDownloads(tasks: QueueTask[]): void {
   void processQueue();
 }
 
-async function loadSettings(): Promise<void> {
-  try {
-    const stored = await browser.storage.local.get('webAppUrl');
-    const value = stored.webAppUrl;
-    if (typeof value === 'string' && /^https?:\/\//.test(value)) {
-      webAppUrl = value;
-    }
-  } catch {
-    webAppUrl = DEFAULT_WEB_APP_URL;
-  }
-}
-
 function bindEvents(): void {
   for (const button of tabButtons) {
     button.addEventListener('click', () => {
@@ -597,12 +583,8 @@ function bindEvents(): void {
     renderList();
   });
 
-  ui.openWorkspace.addEventListener('click', () => {
-    void browser.tabs.create({ url: webAppUrl });
-  });
-
   ui.openBookmarks.addEventListener('click', () => {
-    void browser.tabs.create({ url: 'https://x.com/i/bookmarks' });
+    void browser.tabs.create({ url: BOOKMARKS_URL });
   });
 
   browser.runtime.onMessage.addListener((rawMessage) => {
@@ -627,7 +609,6 @@ function bindEvents(): void {
 async function init(): Promise<void> {
   bindEvents();
   updateToolbar();
-  await loadSettings();
   await loadItems();
 }
 
