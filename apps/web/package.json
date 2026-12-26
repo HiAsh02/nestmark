@@ -10,6 +10,7 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
+    "@fontsource-variable/source-serif-4": "^6.0.0",
     "@nestmark/core": "*",
     "idb": "^8.0.4",
     "minisearch": "^7.3.0",

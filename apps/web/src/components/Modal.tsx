@@ -7,15 +7,17 @@ interface ModalProps {
   onClose: () => void;
   children: ReactNode;
   footer?: ReactNode;
-  wide?: boolean;
+  drawer?: boolean;
 }
 
-export function Modal({ title, subtitle, onClose, children, footer, wide = false }: ModalProps) {
+export function Modal({ title, subtitle, onClose, children, footer, drawer = false }: ModalProps) {
   const titleId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
 
   const closeRef = useRef(onClose);
-  useEffect(() => { closeRef.current = onClose; }, [onClose]);
+  useEffect(() => {
+    closeRef.current = onClose;
+  }, [onClose]);
 
   useEffect(() => {
     const previousFocus = document.activeElement as HTMLElement | null;
@@ -25,13 +27,17 @@ export function Modal({ title, subtitle, onClose, children, footer, wide = false
       const dialog = dialogRef.current;
       if (event.key !== 'Tab' || !dialog) return;
       const controls = dialog.querySelectorAll<HTMLElement>(
-        'button:enabled, input:enabled, select:enabled, textarea:enabled, a[href], [tabindex="0"]',
+        'button:enabled, input:enabled, select:enabled, textarea:enabled, a[href], summary, [tabindex="0"]',
       );
       const first = controls[0];
       const last = controls[controls.length - 1];
       if (!first || !last) return;
       const focus = document.activeElement;
-      if (focus === dialog || !dialog.contains(focus) || focus === (event.shiftKey ? first : last)) {
+      if (
+        focus === dialog ||
+        !dialog.contains(focus) ||
+        focus === (event.shiftKey ? first : last)
+      ) {
         event.preventDefault();
         (event.shiftKey ? last : first).focus();
       }
@@ -51,7 +57,7 @@ export function Modal({ title, subtitle, onClose, children, footer, wide = false
       }}
     >
       <div
-        className={`modal${wide ? ' modal--wide' : ''}`}
+        className={`modal${drawer ? ' modal--drawer' : ''}`}
         role="dialog"
         aria-modal="true"
         aria-labelledby={titleId}
@@ -64,7 +70,15 @@ export function Modal({ title, subtitle, onClose, children, footer, wide = false
             {subtitle && <p>{subtitle}</p>}
           </div>
           <button type="button" className="icon-button" onClick={onClose} aria-label="Close dialog">
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round">
+            <svg
+              viewBox="0 0 24 24"
+              width="18"
+              height="18"
+              fill="none"
+              stroke="currentColor"
+              strokeWidth="2"
+              strokeLinecap="round"
+            >
               <path d="M6 6l12 12M18 6 6 18" />
             </svg>
           </button>

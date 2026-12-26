@@ -195,7 +195,8 @@ function updateToolbar(): void {
   for (const button of tabButtons) {
     const active = button.dataset.filter === filter;
     button.classList.toggle('is-active', active);
-    button.setAttribute('aria-selected', String(active));
+    button.disabled = queueRunning;
+    button.setAttribute('aria-pressed', String(active));
   }
 
   const visibleSelected = filteredRows.filter((row) => selected.has(row.item.id)).length;
@@ -276,7 +277,7 @@ function createThumb(media: MediaItem, extraCount: number): HTMLElement {
   const fallback = createEl('span', 'thumb__fallback', fallbackLabel);
   thumb.appendChild(fallback);
 
-  const src = media.thumbnailUrl ?? media.url;
+  const src = media.thumbnailUrl ?? (media.type === 'image' ? media.url : undefined);
   if (src) {
     const img = document.createElement('img');
     img.src = src;
@@ -288,7 +289,7 @@ function createThumb(media: MediaItem, extraCount: number): HTMLElement {
     thumb.appendChild(img);
   }
 
-  if (media.type === 'video' || media.type === 'gif') {
+  if (src && (media.type === 'video' || media.type === 'gif')) {
     thumb.appendChild(createEl('span', 'thumb__badge', media.type === 'gif' ? 'GIF' : 'VIDEO'));
   }
   if (extraCount > 0) {
@@ -354,7 +355,7 @@ function buildRow(row: MediaRow): HTMLElement {
   openLink.href = row.item.url;
   openLink.target = '_blank';
   openLink.rel = 'noopener noreferrer';
-  openLink.textContent = 'Open on X ↗';
+  openLink.textContent = 'Open on X';
   openLink.hidden = true;
   openLink.title = 'Open the post, then return here and press Retry';
 
@@ -370,7 +371,9 @@ function buildRow(row: MediaRow): HTMLElement {
   side.appendChild(status);
   side.appendChild(actions);
 
-  root.appendChild(checkbox);
+  const selection = createEl('label', 'row-selection');
+  selection.appendChild(checkbox);
+  root.appendChild(selection);
   root.appendChild(thumbs);
   root.appendChild(main);
   root.appendChild(side);
@@ -382,6 +385,7 @@ function buildRow(row: MediaRow): HTMLElement {
 
 function renderList(): void {
   applyFilter();
+  updateToolbar();
   rowNodes.clear();
   ui.list.replaceChildren();
 
@@ -399,7 +403,7 @@ function renderList(): void {
       ui.openBookmarks.hidden = false;
     } else {
       ui.emptyTitle.textContent = 'Nothing in this view.';
-      ui.emptyText.textContent = 'Try another media tab — your archive has media of a different type.';
+      ui.emptyText.textContent = 'Choose another media type to see your saved posts.';
       ui.openBookmarks.hidden = true;
     }
     return;
@@ -449,7 +453,6 @@ async function loadItems(): Promise<void> {
   } catch (error) {
     showToast(`Could not read your local library: ${error instanceof Error ? error.message : String(error)}`);
   }
-  updateToolbar();
   renderList();
 }
 
@@ -501,7 +504,6 @@ async function processQueue(): Promise<void> {
   queueRunning = false;
   queue = [];
   selected.clear();
-  updateToolbar();
   updateQueueUi();
   renderList();
 
@@ -538,7 +540,6 @@ function startDownloads(tasks: QueueTask[]): void {
     selected.delete(task.tweetId);
   }
 
-  updateToolbar();
   renderList();
   updateQueueUi();
   void processQueue();
@@ -566,7 +567,6 @@ function bindEvents(): void {
       filter = next;
       selected.clear();
       visibleCount = PAGE_SIZE;
-      updateToolbar();
       renderList();
     });
   }
@@ -578,7 +578,6 @@ function bindEvents(): void {
       for (const row of filteredRows) selected.delete(row.item.id);
     }
     renderList();
-    updateToolbar();
   });
 
   ui.downloadSelected.addEventListener('click', () => {

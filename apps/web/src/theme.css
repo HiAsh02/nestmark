@@ -1,0 +1,195 @@
+/* Shared by both extension pages and the web application. */
+:root {
+  color-scheme: light;
+  --bg: #f8f6ef;
+  --paper: #fffef9;
+  --linen: #eeeee4;
+  --ink: #182e25;
+  --green: #164735;
+  --deep: #0e3427;
+  --sage: #e0ebdf;
+  --muted: #58685f;
+  --line: #d9dcd1;
+  --orange: #b34015;
+  --red: #a32d22;
+  --control: 6px;
+  --panel: 10px;
+  --sheet: 16px;
+  --lift: 0 2px 6px #162b2212, 0 14px 45px #162b2217;
+  --sans:
+    -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Microsoft YaHei', system-ui,
+    sans-serif;
+  --serif: 'Source Serif', Georgia, 'Songti SC', 'Noto Serif CJK SC', serif;
+  font: 15px/1.5 var(--sans);
+  color: var(--ink);
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  -webkit-text-size-adjust: 100%;
+  font-variant-numeric: tabular-nums;
+}
+* {
+  box-sizing: border-box;
+}
+[hidden] {
+  display: none !important;
+}
+body,
+h1,
+h2,
+h3,
+p,
+figure {
+  margin: 0;
+}
+h1,
+h2,
+h3 {
+  font: 500 2rem/1.12 var(--serif);
+}
+h1:lang(en),
+h2:lang(en) {
+  letter-spacing: -0.025em;
+}
+a,
+button {
+  color: inherit;
+  touch-action: manipulation;
+}
+a {
+  text-underline-offset: 0.2em;
+}
+button,
+summary,
+select,
+input[type='checkbox'],
+input[type='radio'] {
+  cursor: pointer;
+}
+button,
+input,
+select,
+textarea {
+  font: inherit;
+  color: inherit;
+  accent-color: var(--green);
+  max-width: 100%;
+}
+button {
+  background: transparent;
+  padding: 0;
+  border: none;
+}
+button:disabled,
+input:disabled,
+select:disabled {
+  opacity: 0.5;
+  cursor: not-allowed;
+}
+:focus-visible {
+  outline: 3px solid var(--orange);
+  outline-offset: 2px;
+}
+img {
+  display: block;
+  max-width: 100%;
+}
+svg {
+  display: block;
+  flex-shrink: 0;
+}
+.btn,
+.ws-btn,
+.primary,
+.secondary,
+.icon-button {
+  min-height: 42px;
+  min-width: 42px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  padding: 9px 15px;
+  font: 600 14px/1.4 var(--sans);
+  text-decoration: none;
+  background: var(--paper);
+  color: var(--green);
+  border-radius: var(--control);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+.btn--primary,
+.primary,
+.ws-btn--primary {
+  background: var(--green);
+  color: var(--paper);
+  box-shadow: none;
+}
+.btn--ghost,
+.icon-button {
+  background: transparent;
+  box-shadow: none;
+}
+.icon-button {
+  padding: 0;
+}
+@media (hover: hover) {
+  :is(.btn, .ws-btn, .primary, .secondary, .icon-button):hover:not(:disabled) {
+    background: var(--sage);
+    color: var(--deep);
+  }
+  :is(.btn--primary, .primary, .ws-btn--primary):hover:not(:disabled) {
+    background: var(--deep);
+    color: var(--paper);
+  }
+  a:not([class]):hover {
+    color: var(--orange);
+  }
+}
+:is(.btn, .ws-btn, .primary, .secondary, .icon-button):active:not(:disabled) {
+  filter: brightness(0.9);
+}
+.brand-mark {
+  display: inline-block;
+  flex: none;
+  width: 28px;
+  height: 32px;
+  position: relative;
+}
+.brand-mark::before,
+.brand-mark::after {
+  content: '';
+  position: absolute;
+  inset: 0 6px 1px 0;
+  clip-path: polygon(0 0, 100% 0, 100% 100%, 50% 76%, 0 100%);
+  background: var(--green);
+  border-radius: 3px 3px 0 0;
+}
+.brand-mark::before {
+  background: #d65a27;
+  transform: translate(7px, 2px) rotate(12deg);
+}
+.brand-mark::after {
+  transform: rotate(-6deg);
+  box-shadow: inset -1px 0 var(--paper);
+}
+.skip {
+  position: fixed;
+  top: 8px;
+  left: 8px;
+  z-index: 1000;
+  background: var(--paper);
+  padding: 12px;
+  transform: translateY(-160%);
+}
+.skip:focus {
+  transform: none;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation: none !important;
+    transition: none !important;
+    scroll-behavior: auto !important;
+  }
+}

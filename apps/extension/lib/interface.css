@@ -1,0 +1,36 @@
+@import '../../web/src/theme.css';
+.brand,
+.topbar {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.topbar {
+  justify-content: space-between;
+  border-bottom: 1px solid var(--line);
+}
+.brand-name {
+  font: 600 26px/1 var(--serif);
+  letter-spacing: -0.035em;
+  color: var(--green);
+}
+.toast {
+  display: none;
+  position: fixed;
+  z-index: 10;
+  bottom: 14px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
+  max-width: min(90vw, 520px);
+  background: var(--ink);
+  color: var(--paper);
+  font-size: 14px;
+  border-radius: var(--panel);
+  pointer-events: none;
+  padding: 12px 16px;
+  overflow-wrap: anywhere;
+}
+.toast.is-visible {
+  display: block;
+}

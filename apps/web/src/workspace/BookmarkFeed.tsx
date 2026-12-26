@@ -1,176 +1,196 @@
-import { useEffect, useRef, useState } from 'react';
+import {
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ComponentProps,
+  type ReactNode,
+} from 'react';
 import type { ArchiveItem } from '@nestmark/core';
-import { BookmarkCard } from './BookmarkCard';
+import { Icon } from '../components/Icon';
+import { Avatar, BookmarkCard, PostText } from './BookmarkCard';
+import { formatNumber } from './format';
+import './reader.css';
 
-const CARD_HEIGHT = 240;
-const ROW_GAP = 16;
-const ROW_HEIGHT = CARD_HEIGHT + ROW_GAP;
-const OVERSCAN = 2;
-const HORIZONTAL_PADDING = 56;
+const ROW = 124;
+const BUFFER = 4;
+const shortDate = new Intl.DateTimeFormat('en', { month: 'short', day: 'numeric' });
 
-interface BookmarkFeedProps {
+interface Props extends Omit<ComponentProps<typeof BookmarkCard>, 'item'> {
   ids: string[];
   total: number;
-  itemsById: Map<string, ArchiveItem>;
-  folders: string[];
-  loadingMore: boolean;
-  hasMore: boolean;
-  resetKey: string;
-  onLoadMore: () => void;
-  onFolderChange: (id: string, folder: string | null) => void;
-  onRequestNewFolder: (id: string) => void;
-  showImages: boolean;
-  onRemove: (id: string) => void;
+  items: Map<string, ArchiveItem>;
+  heading: ReactNode;
+  loadMore?: () => void;
 }
 
-function CardSkeleton() {
-  return (
-    <div className="bm-card bm-card--skeleton" aria-hidden="true">
-      <div className="sk-row">
-        <span className="sk sk-avatar" />
-        <span className="sk sk-line sk-line--short" />
-      </div>
-      <span className="sk sk-line" />
-      <span className="sk sk-line" />
-      <span className="sk sk-line sk-line--medium" />
-      <div className="sk-row sk-row--bottom">
-        <span className="sk sk-pill" />
-        <span className="sk sk-pill" />
-      </div>
-    </div>
-  );
-}
+// Keep the virtual list mounted behind the narrow reader. Returning to the
+// index restores the same row, including when using the browser Back button.
+export function BookmarkFeed({ ids, total, items, heading, loadMore, ...post }: Props) {
+  const [chosen, setChosen] = useState<string | null>(null);
+  const [open, setOpen] = useState(() => !post.sample && Boolean(history.state?.nestmarkReader));
+  const [top, setTop] = useState(0);
+  const [height, setHeight] = useState(600);
+  const wasReading = useRef(false);
+  const list = useRef<HTMLDivElement>(null);
+  const back = useRef<HTMLButtonElement>(null);
+  const page = useRef<HTMLDivElement>(null);
+  const index = Math.max(0, chosen ? ids.indexOf(chosen) : 0);
+  const id = ids[index];
+  const current = items.get(id);
+  const first = Math.max(0, Math.floor(top / ROW) - BUFFER);
+  const last = Math.min(ids.length, Math.ceil((top + height) / ROW) + BUFFER);
 
-export function BookmarkFeed({
-  ids,
-  total,
-  itemsById,
-  folders,
-  loadingMore,
-  hasMore,
-  resetKey,
-  onLoadMore,
-  onFolderChange,
-  onRequestNewFolder,
-  showImages,
-  onRemove,
-}: BookmarkFeedProps) {
-  const scrollRef = useRef<HTMLDivElement>(null);
-  const frameRef = useRef(0);
-  const [scrollTop, setScrollTop] = useState(0);
-  const [viewport, setViewport] = useState({ height: 600, width: 1000 });
-
-  useEffect(() => {
-    const element = scrollRef.current;
-    if (!element) return;
-
-    const update = () => {
-      setViewport((previous) => {
-        const next = { height: element.clientHeight, width: element.clientWidth };
-        return previous.height === next.height && previous.width === next.width
-          ? previous
-          : next;
-      });
-    };
-
-    update();
-    const observer = new ResizeObserver(update);
-    observer.observe(element);
+  useLayoutEffect(() => {
+    const node = list.current!;
+    const observer = new ResizeObserver(() => setHeight(node.clientHeight));
+    observer.observe(node);
+    setHeight(node.clientHeight);
     return () => observer.disconnect();
   }, []);
-
   useEffect(() => {
-    const element = scrollRef.current;
-    if (element) element.scrollTop = 0;
-    setScrollTop(0);
-  }, [resetKey]);
+    if (Math.max(index, last) >= ids.length - 3 && ids.length < total) loadMore?.();
+  }, [index, last, ids.length, total, loadMore]);
 
-  useEffect(
-    () => () => {
-      if (frameRef.current) cancelAnimationFrame(frameRef.current);
-    },
-    [],
-  );
-
-  const handleScroll = () => {
-    if (frameRef.current) return;
-    frameRef.current = requestAnimationFrame(() => {
-      frameRef.current = 0;
-      const element = scrollRef.current;
-      if (element) setScrollTop(element.scrollTop);
-    });
-  };
-
-  const innerWidth = Math.max(0, viewport.width - HORIZONTAL_PADDING);
-  const columns = innerWidth >= 860 ? 2 : 1;
-  const rowCount = Math.ceil(total / columns);
-  const firstRow = Math.max(0, Math.floor(scrollTop / ROW_HEIGHT) - OVERSCAN);
-  const lastRow = Math.min(
-    Math.max(0, rowCount - 1),
-    Math.ceil((scrollTop + viewport.height) / ROW_HEIGHT) + OVERSCAN,
-  );
-
+  useLayoutEffect(() => {
+    if (page.current) page.current.scrollTop = 0;
+  }, [id]);
   useEffect(() => {
-    if (!hasMore || loadingMore) return;
-    const neededThrough = (Math.ceil((scrollTop + viewport.height) / ROW_HEIGHT) + OVERSCAN + 3) * columns;
-    if (neededThrough >= ids.length - columns) onLoadMore();
-  }, [scrollTop, viewport.height, columns, hasMore, loadingMore, ids.length, onLoadMore]);
+    if (post.sample) return;
+    const pop = () => setOpen(Boolean(history.state?.nestmarkReader));
+    window.addEventListener('popstate', pop);
+    return () => window.removeEventListener('popstate', pop);
+  }, [post.sample]);
 
-  const rows = [];
-  if (rowCount > 0) {
-    for (let row = firstRow; row <= lastRow; row += 1) {
-      const cells = [];
-      for (let column = 0; column < columns; column += 1) {
-        const index = row * columns + column;
-        if (index >= total) {
-          cells.push(<div key={`empty-${column}`} />);
-          continue;
-        }
-        const id = ids[index];
-        const item = id ? itemsById.get(id) : undefined;
-        if (item) {
-          cells.push(
-            <BookmarkCard
-              key={item.id}
-              item={item}
-              folders={folders}
-              onFolderChange={onFolderChange}
-              onRequestNewFolder={onRequestNewFolder}
-              showImages={showImages}
-              onRemove={onRemove}
-            />,
-          );
-        } else {
-          cells.push(<CardSkeleton key={id ? `pending-${id}` : `placeholder-${column}`} />);
-        }
-      }
-      rows.push(
-        <div
-          key={row}
-          className="bm-row"
-          style={{
-            top: row * ROW_HEIGHT,
-            gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))`,
-            columnGap: ROW_GAP,
-          }}
-        >
-          {cells}
-        </div>,
-      );
+  function select(i: number, focusRow = false) {
+    if (!ids[i]) return;
+    setChosen(ids[i]);
+    const node = list.current!;
+    if (i * ROW < node.scrollTop) node.scrollTop = i * ROW;
+    else if ((i + 1) * ROW > node.scrollTop + node.clientHeight)
+      node.scrollTop = (i + 1) * ROW - node.clientHeight;
+    if (focusRow) {
+      node.querySelector<HTMLButtonElement>(`[data-row="${i}"]`)?.focus({ preventScroll: true });
+    } else if (back.current?.offsetWidth && !open) {
+      if (!post.sample && !history.state?.nestmarkReader)
+        history.pushState({ ...history.state, nestmarkReader: true }, '');
+      setOpen(true);
+      requestAnimationFrame(() => back.current?.focus({ preventScroll: true }));
     }
   }
+  function close() {
+    if (!post.sample && history.state?.nestmarkReader) history.back();
+    else setOpen(false);
+  }
+  useEffect(() => {
+    if (!open && wasReading.current) {
+      list.current
+        ?.querySelector<HTMLButtonElement>('[aria-current="true"]')
+        ?.focus({ preventScroll: true });
+    }
+    wasReading.current = open;
+  }, [open]);
 
   return (
     <div
-      className="bm-feed"
-      ref={scrollRef}
-      onScroll={handleScroll}
-      aria-label="Bookmarks"
-      aria-busy={loadingMore}
+      className="spread"
+      data-reading={open}
+      onKeyDown={(e) => {
+        if (e.key === 'Escape' && open && !e.defaultPrevented) close();
+      }}
     >
-      <div className="bm-feed__inner" style={{ height: Math.max(0, rowCount * ROW_HEIGHT) }}>
-        {rows}
+      <div className="index-pane">
+        <div className="pane-bar">{heading}</div>
+        <div
+          className="post-index"
+          role="region"
+          aria-label="Bookmark results"
+          ref={list}
+          onScroll={(e) => setTop(e.currentTarget.scrollTop)}
+        >
+          <div style={{ height: ids.length * ROW }}>
+            {ids.slice(first, last).map((key, n) => {
+              const i = first + n;
+              const item = items.get(key);
+              if (!item)
+                return (
+                  <div key={key} className="post-row loading" style={{ top: i * ROW, height: ROW }}>
+                    Reading…
+                  </div>
+                );
+              const match = post.query.trim()
+                ? item.text.toLowerCase().indexOf(post.query.trim().toLowerCase())
+                : -1;
+              const preview = match > 48 ? '…' + item.text.slice(match - 28) : item.text;
+              return (
+                <button
+                  type="button"
+                  key={key}
+                  data-row={i}
+                  className="post-row"
+                  style={{ top: i * ROW, height: ROW }}
+                  aria-current={key === id}
+                  onClick={() => select(i)}
+                  onKeyDown={(e) => {
+                    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+                      e.preventDefault();
+                      select(i + (e.key === 'ArrowDown' ? 1 : -1), true);
+                    }
+                  }}
+                >
+                  <span className="post-meta">
+                    <Avatar item={item} images={post.images} />
+                    <strong>{item.author.name}</strong>
+                    {item.media.length > 0 && <Icon name="media" size={15} />}
+                    {item.createdAt && Number.isFinite(Date.parse(item.createdAt)) && (
+                      <time dateTime={item.createdAt}>
+                        {shortDate.format(new Date(item.createdAt))}
+                      </time>
+                    )}
+                  </span>
+                  <span className="excerpt" dir="auto">
+                    <PostText text={preview || 'Media post'} query={post.query} />
+                  </span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
       </div>
+      <section className="reader" aria-label="Reading pane">
+        <div className="pane-bar">
+          <button
+            className="icon-button return"
+            ref={back}
+            aria-label="Back to bookmarks"
+            onClick={close}
+          >
+            <Icon name="back" />
+          </button>
+          <span className="position">
+            {formatNumber(index + 1)} of {formatNumber(total)}
+          </span>
+          <button
+            className="icon-button"
+            disabled={!index}
+            onClick={() => select(index - 1)}
+            aria-label="Previous bookmark"
+          >
+            <Icon name="up" />
+          </button>
+          <button
+            className="icon-button"
+            disabled={index + 1 >= ids.length}
+            onClick={() => select(index + 1)}
+            aria-label="Next bookmark"
+          >
+            <Icon name="down" />
+          </button>
+        </div>
+        <div ref={page} className="reader-scroll" tabIndex={0} role="region" aria-label="Full post">
+          {current && <BookmarkCard key={id} item={current} {...post} />}
+        </div>
+      </section>
     </div>
   );
 }

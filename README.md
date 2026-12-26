@@ -28,12 +28,12 @@ This repository contains a working, buildable MVP. It is honest about what is fi
   - Imports Nestmark JSON and NDJSON archives by file picker or drag-and-drop; merges without losing existing folders/tags or downgrading captured media to poster placeholders.
   - On-device full-text search in a Web Worker using MiniSearch, with `Intl.Segmenter` Chinese word segmentation and prefix/fuzzy matching.
   - Folder filtering, inline folder reassignment, new folders, removal, source filter, media filter, sort modes.
-  - Virtualized two-column feed; pagination loads more results on demand. Cards show media thumbnails, GIF/video badges and link chips.
+  - A virtualized index sits beside the full saved post. At 1100 CSS pixels and above, folders stay visible. Below 1100, use the menu to reach folders and AI. Below 760, tap a row to read and return to the same list position with Back.
   - Export all bookmarks or the entire filtered result, including unloaded pages, as JSON, Markdown or CSV. The menu shows counts and defaults to results when filters are active.
-  - **Read** opens saved text, tags, dates and links locally. Avatars and thumbnails are off until you enable **Load remote images**.
+  - Read saved text, tags, dates and links locally. Avatars and thumbnails are off until you enable **Load remote images** in Workspace settings.
   - Optional **BYOK AI organization**: uses your own OpenAI-compatible endpoint/key to suggest folders for up to 30 bookmarks across the library per run. Review changes before applying them. Saving a key is optional.
   - Built-in 36-bookmark sample archive (including one image and one video) for trying the workspace without the extension. Importing real bookmarks replaces the built-in samples in the same transaction.
-  - Verified in browser preview at desktop and mobile widths, including 5,036 imported bookmarks and 8 ms searches over ~5,000 matches; AI flow verified with a mocked provider response.
+  - The web smoke test exercises the built site in a fresh browser context. Unit tests cover AI suggestions with a simulated provider.
 - **Shared core (`@nestmark/core`)**: versioned archive schema, defensive parsing/validation, URL sanitization, media normalization and variant merging, folder/tag-preserving merge semantics, JSON/Markdown/CSV serialization, demo data. Unit tested with Vitest.
 
 **Not yet verified or not implemented**
@@ -96,7 +96,9 @@ npm run build:extension
 
 ### 1. Try the workspace
 
-Open `http://127.0.0.1:5173/app` (or click **Open local workspace** on the landing page) and choose **Load sample bookmarks**. Try searching for `search`, `书签`, opening a folder, or switching to **With media**.
+Try the sample on the landing page without writing to your library. For the full experience, open `http://127.0.0.1:5173/app` or choose **Open workspace**. In an empty workspace, choose **Load sample bookmarks**. Search for `书签`, move a post to another folder or try **With media**. Press `/` to focus search and use the arrow keys on a result to read adjacent posts.
+
+On a phone or tablet, transfer a JSON archive from your desktop and use **Import**. The website stores a separate copy on each browser. Capture and media downloads still require the desktop extension. See [Design notes](DESIGN.md) for layout and interaction details.
 
 ### 2. Load the extension (Chrome / Edge)
 
@@ -198,9 +200,12 @@ The workspace also accepts a bare JSON array of items or newline-delimited JSON 
 | `npm run build:extension` | Build Chromium MV3 extension into `apps/extension/.output/chrome-mv3` |
 | `npm run build:extension:firefox` | Build experimental Firefox MV2 variant (untested in Firefox) |
 | `npm run build` | Build website and extension |
-| `npm test` | Run Vitest unit tests (43 tests) |
+| `npm test` | Run Vitest unit and integration tests |
 | `npm run typecheck` | Type-check all workspaces |
+| `npm run smoke:web` | Check search, mobile navigation, folder changes, file import and filtered JSON export in a browser |
 | `npm run smoke:extension` | End-to-end extension test in Microsoft Edge against a simulated X timeline + GraphQL fixture, including Media library download initiation |
+
+Run `npm run build:web` before `npm run smoke:web`. Set `ENGINE` to `chromium` (default), `firefox` or `webkit`. Use a matching Playwright browser build, installed with `npx playwright-core install chromium` for example, or set `BROWSER_PATH` to a compatible executable. The test serves the built assets through Playwright routing, blocks outside requests and uses only fixtures.
 
 `smoke:extension` requires Microsoft Edge at the default Windows path (override with `BROWSER_PATH`) and a fresh `npm run build:extension`. It opens a browser, loads the real unpacked extension, syncs a fake X timeline, verifies GraphQL media capture and IndexedDB counts, downloads and parses the exported JSON, opens the Media library, verifies filters/counts and download initiation, and clears the library.
 
@@ -238,10 +243,10 @@ scripts/
 - **Media capture is passive and cheap**: the MAIN-world hook only parses relevant GraphQL operations (`Bookmarks`, `TweetDetail`, `TweetResult*`, etc.), skips user/core subtrees, caps traversal nodes, and never blocks X's own requests.
 - **Media cache**: resolved/captured media is stored per tweet ID in IndexedDB, so retries and repeated downloads skip network lookups. Re-syncs merge media by richness instead of downgrading MP4 variants to posters.
 - **Search off the UI thread**: MiniSearch runs in a dedicated Web Worker. Imports, AI changes and cross-tab notifications trigger a rebuild. Individual edits send deltas. Search returns IDs and the feed fetches loaded pages from IndexedDB.
-- **Virtualized feed**: only the visible rows (plus overscan) are mounted; the scroll container sizes itself with a fixed row height. Tested with 5,036 items.
+- **Virtualized index**: the list renders visible fixed-height previews with a four-row buffer. The reading pane renders the selected post at its natural height.
 - **Atomic import**: One IndexedDB transaction covers the entire import. Progress is reported every 400 items. Existing local folders and intentional moves to Unsorted take precedence over stale exports. Tags are combined. Use strings for long X IDs.
 - **Chinese + English tokenization**: NFKC normalization, thousand-separator cleanup, `Intl.Segmenter` for CJK words, prefix + fuzzy search.
-- **Code splitting**: landing page JS is ~76 KB gzipped (React included); workspace (~22.2 KB gzipped JS + worker + CSS) loads only on `/app`; extension total ~89 KB. No external fonts, analytics or UI frameworks.
+- **Code splitting**: the landing sample shares the index and reader with the workspace. IndexedDB access and the search worker load on `/app`. Source Serif 4 is served locally under the [SIL Open Font License](apps/web/public/SourceSerif-LICENSE.txt).
 - **BYOK AI**: capped at 30 bookmarks per run (text truncated to 700 characters each).
 
 ---

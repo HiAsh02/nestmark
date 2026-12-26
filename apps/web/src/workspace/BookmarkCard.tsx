@@ -1,203 +1,197 @@
-import { memo, useState } from 'react';
+import { useState } from 'react';
 import type { ArchiveItem } from '@nestmark/core';
-import { Modal } from '../components/Modal';
-import { Dropdown, type DropdownOption } from '../components/Dropdown';
+import { Dropdown } from '../components/Dropdown';
+import { Icon } from '../components/Icon';
 import { formatCompact, formatDate, hostnameOf, initials } from './format';
 
-export const NEW_FOLDER_VALUE = '__new__';
-
-interface BookmarkCardProps {
-  item: ArchiveItem;
-  folders: string[];
-  onFolderChange: (id: string, folder: string | null) => void;
-  onRequestNewFolder: (id: string) => void;
-  showImages: boolean;
-  onRemove: (id: string) => void;
-}
-
-function Metric({ label, value }: { label: string; value: number | undefined }) {
-  if (value === undefined) return null;
+export function Avatar({ item, images }: { item: ArchiveItem; images: boolean }) {
+  const [failed, setFailed] = useState(false);
+  const { name, avatarUrl } = item.author;
+  const tone = Array.from(item.author.handle).reduce((sum, c) => sum + c.charCodeAt(0), 0) % 5;
   return (
-    <span className="bm-metric" title={`${value.toLocaleString('en-US')} ${label}`}>
-      <span className="bm-metric__icon" aria-hidden="true">
-        {label === 'likes' ? '♥' : label === 'reposts' ? '↻' : '↩'}
-      </span>
-      {formatCompact(value)}
+    <span aria-hidden="true" className="avatar" data-tone={tone}>
+      {images && avatarUrl && !failed ? (
+        <img
+          src={avatarUrl}
+          alt=""
+          loading="lazy"
+          referrerPolicy="no-referrer"
+          onError={() => setFailed(true)}
+        />
+      ) : (
+        initials(name)
+      )}
     </span>
   );
 }
 
-export const BookmarkCard = memo(function BookmarkCard({
-  item,
-  folders,
-  onFolderChange,
-  onRequestNewFolder,
-  showImages,
-  onRemove,
-}: BookmarkCardProps) {
-  const [reading, setReading] = useState(false);
-  const currentFolder = item.folder ?? '';
-  const text = item.text.trim();
-  const visualMedia = item.media.filter((media) => media.type !== 'link').slice(0, 2);
-  const linkMedia = item.media.find((media) => media.type === 'link');
-  const metrics = item.metrics;
-  const hasMetrics =
-    metrics !== undefined &&
-    (metrics.likes !== undefined || metrics.reposts !== undefined || metrics.replies !== undefined);
-
-  const folderOptions = currentFolder && !folders.includes(currentFolder)
-    ? [currentFolder, ...folders]
-    : folders;
-
-  const folderSelectOptions: DropdownOption[] = [
-    { value: '', label: 'Unsorted' },
-    ...folderOptions.map((folder) => ({ value: folder, label: folder })),
-    { value: NEW_FOLDER_VALUE, label: 'New folder…', kind: 'action' },
-  ];
-
+export function PostText({ text, query }: { text: string; query: string }) {
+  const needle = query.trim().toLowerCase();
+  const i = needle ? text.toLowerCase().indexOf(needle) : -1;
+  if (i < 0) return <>{text}</>;
   return (
-    <article className="bm-card" aria-label={`Bookmark by ${item.author.name}`}>
-      <header className="bm-head">
-        <span className="bm-avatar" aria-hidden="true">
-          <span className="bm-avatar__fallback">{initials(item.author.name)}</span>
-          {showImages && item.author.avatarUrl && (
-            <img
-              src={item.author.avatarUrl}
-              alt=""
-              loading="lazy"
-              decoding="async"
-              referrerPolicy="no-referrer"
-              onError={(event) => {
-                event.currentTarget.remove();
-              }}
-            />
-          )}
-        </span>
-        <div className="bm-identity">
-          <div className="bm-name">{item.author.name}</div>
-          <div className="bm-handle">@{item.author.handle}</div>
+    <>
+      {text.slice(0, i)}
+      <mark>{text.slice(i, i + needle.length)}</mark>
+      {text.slice(i + needle.length)}
+    </>
+  );
+}
+
+interface Props {
+  item: ArchiveItem;
+  query: string;
+  images: boolean;
+  sample?: boolean;
+  folders?: string[];
+  onFile?: (id: string, folder: string | null) => void;
+  onCreate?: (id: string) => void;
+  onRemove?: (id: string) => void;
+}
+
+export function BookmarkCard({
+  item,
+  query,
+  images,
+  sample,
+  folders,
+  onFile,
+  onCreate,
+  onRemove,
+}: Props) {
+  const { author, text, media, metrics, folder, id } = item;
+  const stats = ['likes', 'reposts', 'replies', 'bookmarks', 'views'] as const;
+  const lang = /[\u4e00-\u9fff]/.test(text) ? 'zh' : undefined;
+  return (
+    <article className="reader-page" aria-label={`Post by ${author.name}`}>
+      <header>
+        <Avatar item={item} images={images} />
+        <div>
+          <strong>{author.name}</strong>
+          <span>@{author.handle}</span>
         </div>
-        <time className="bm-date" dateTime={item.createdAt ?? item.capturedAt}>
-          {formatDate(item.createdAt)}
-        </time>
-        <button type="button" className="bm-read" onClick={() => setReading(true)}>Read</button>
       </header>
-      {reading && (
-        <Modal title={item.author.name} subtitle={`@${item.author.handle} · ${currentFolder || 'Unsorted'}`}
-          onClose={() => setReading(false)}>
-          <p className="bm-full">{text || 'Media post'}</p>
-          <p className="ai-hint">Published {formatDate(item.createdAt)} · Captured {formatDate(item.capturedAt)}</p>
-          {item.tags?.length ? <p className="bm-full">{item.tags.map(tag => '#' + tag).join(' ')}</p> : null}
-          <a href={item.url} target="_blank" rel="noopener noreferrer">Open source post ↗</a>
-          {item.media.map((media, index) => (
-            <p key={media.url} className="bm-full">
-              <a href={media.downloadUrl ?? media.url} target="_blank" rel="noopener noreferrer">
-                {media.alt || `Open ${media.type} ${index + 1}`} ↗
-              </a>
-            </p>
-          ))}
-        </Modal>
+      <p className="post-body" dir="auto" lang={lang}>
+        <PostText text={text || 'Media post'} query={query} />
+      </p>
+      {media.length > 0 && (
+        <p className="media-note">
+          {item.source === 'demo'
+            ? 'Example attachments'
+            : 'Saved links only. Download media in the extension.'}
+        </p>
       )}
-
-      <p className={`bm-text${text ? '' : ' is-empty'}`}>{text || 'Media post'}</p>
-
-      {(visualMedia.length > 0 || linkMedia) && (
-        <div className="bm-media">
-          {visualMedia.map((media) => (
-            <a
-              key={media.url}
-              className="bm-thumb"
-              href={item.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              tabIndex={-1}
-              aria-hidden="true"
-            >
-              {showImages && <img
-                src={media.thumbnailUrl ?? media.url}
-                alt=""
-                loading="lazy"
-                decoding="async"
-                referrerPolicy="no-referrer"
-                onError={(event) => {
-                  event.currentTarget.remove();
+      {media.map((m, i) => {
+        const src = m.thumbnailUrl ?? (m.type === 'image' ? m.url : null);
+        const label =
+          m.type === 'link'
+            ? hostnameOf(m.url)
+            : (m.type === 'video' || m.type === 'gif') && !m.downloadUrl
+              ? 'Poster link'
+              : m.type.toUpperCase();
+        const content = (
+          <>
+            {images && src && m.type !== 'link' && (
+              <img
+                src={src}
+                alt={m.alt ?? ''}
+                onError={(e) => {
+                  e.currentTarget.hidden = true;
                 }}
-              />}
-              {(!showImages || media.type !== 'image') && (
-                <span className="bm-thumb__badge">{media.type.toUpperCase()}</span>
-              )}
-            </a>
-          ))}
-          {linkMedia && (
-            <a
-              className="bm-link-chip"
-              href={linkMedia.url}
-              target="_blank"
-              rel="noopener noreferrer"
-              title={linkMedia.alt ?? linkMedia.url}
-            >
-              <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-                <path d="M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1.5 1.5" />
-                <path d="M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1.5-1.5" />
-              </svg>
-              <span>{hostnameOf(linkMedia.url)}</span>
-            </a>
-          )}
-        </div>
-      )}
-
-      <footer className="bm-foot">
-        <Dropdown
-          className="bm-folder-trigger"
-          ariaLabel={`Folder for bookmark by @${item.author.handle}`}
-          value={currentFolder}
-          options={folderSelectOptions}
-          menuLabel="Move to folder"
-          align="start"
-          leadingIcon={
-            <svg viewBox="0 0 24 24" width="13" height="13" fill="none" stroke="currentColor" strokeWidth="2" strokeLinejoin="round" aria-hidden="true">
-              <path d="M3 7a2 2 0 0 1 2-2h4l2 2h8a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7Z" />
-            </svg>
-          }
-          onChange={(value) => {
-            if (value === NEW_FOLDER_VALUE) onRequestNewFolder(item.id);
-            else onFolderChange(item.id, value || null);
-          }}
-        />
-
-        <div className="bm-foot__right">
-          {hasMetrics && metrics && (
-            <span className="bm-metrics">
-              <Metric label="likes" value={metrics.likes} />
-              <Metric label="reposts" value={metrics.reposts} />
-              <Metric label="replies" value={metrics.replies} />
+                loading="lazy"
+                referrerPolicy="no-referrer"
+              />
+            )}
+            <span>
+              <Icon name={m.type === 'link' ? 'external' : 'media'} />
+              {label}
+              {m.alt ? ' · ' + m.alt : ''}
             </span>
-          )}
+          </>
+        );
+        return sample || item.source === 'demo' ? (
+          <div className="attachment" key={i}>
+            {content}
+          </div>
+        ) : (
           <a
-            className="bm-open"
-            href={item.url}
+            className="attachment"
+            key={i}
+            href={m.downloadUrl ?? m.url}
             target="_blank"
             rel="noopener noreferrer"
-            aria-label={`Open bookmark by @${item.author.handle} on X`}
           >
-            Open
-            <svg viewBox="0 0 24 24" width="12" height="12" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-              <path d="M7 17 17 7M9 7h8v8" />
-            </svg>
+            {content}
           </a>
+        );
+      })}
+      {item.tags?.length ? (
+        <div className="post-tags">
+          {item.tags.map((tag) => (
+            <span key={tag}>#{tag}</span>
+          ))}
+        </div>
+      ) : null}
+      <div className="post-dates">
+        <span>
+          {item.createdAt ? 'Published ' + formatDate(item.createdAt) : 'Publication date unknown'}
+        </span>
+        {!sample && <span>Captured {formatDate(item.capturedAt)}</span>}
+      </div>
+      {metrics && (
+        <dl className="post-stats">
+          {stats.map((key) =>
+            metrics[key] != null ? (
+              <div key={key}>
+                <dt>{key}</dt>
+                <dd title={String(metrics[key])}>{formatCompact(metrics[key])}</dd>
+              </div>
+            ) : null,
+          )}
+        </dl>
+      )}
+      <footer>
+        {onFile && (
+          <Dropdown
+            ariaLabel="Move to folder"
+            title={folder || 'Unsorted'}
+            leadingIcon={<Icon name="folder" />}
+            value={folder ? 'folder:' + folder : ''}
+            options={[
+              { value: '', label: 'Unsorted' },
+              ...(folders ?? []).map((name) => ({ value: 'folder:' + name, label: name })),
+              { value: 'create', label: 'New folder…', kind: 'action' },
+            ]}
+            onChange={(next) => {
+              if (next === 'create') onCreate?.(id);
+              else onFile(id, next ? next.slice(7) : null);
+            }}
+          />
+        )}
+        {sample ? (
+          <span className="sample-origin">
+            <Icon name="folder" />
+            {folder || 'Unsorted'}
+          </span>
+        ) : (
+          item.source !== 'demo' && (
+            <a className="post-link" href={item.url} target="_blank" rel="noopener noreferrer">
+              Open on X <Icon name="external" size={15} />
+            </a>
+          )
+        )}
+        {onRemove && (
           <button
             type="button"
-            className="bm-remove"
-            onClick={() => onRemove(item.id)}
-            aria-label={`Remove bookmark by @${item.author.handle}`}
-            title="Remove from local library"
+            className="icon-button remove"
+            aria-label="Remove from workspace"
+            title="Remove from workspace"
+            onClick={() => onRemove(id)}
           >
-            <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" aria-hidden="true">
-              <path d="M4 7h16M9 7V4h6v3M7 7l1 13h8l1-13M10 11v5M14 11v5" />
-            </svg>
+            <Icon name="trash" />
           </button>
-        </div>
+        )}
       </footer>
     </article>
   );
-});
+}

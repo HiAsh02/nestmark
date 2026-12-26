@@ -7,9 +7,29 @@ const ROOT = resolve(dirname(fileURLToPath(import.meta.url)), '..');
 const EXT_ICON_DIR = resolve(ROOT, 'apps/extension/public/icon');
 const WEB_PUBLIC_DIR = resolve(ROOT, 'apps/web/public');
 
-const GREEN = [23, 63, 51];
-const CREAM = [255, 248, 236];
-const ORANGE = [221, 94, 42];
+// Share the same two ribbons between the toolbar icons and the favicon.
+const ribbons = [
+  {
+    color: [214, 90, 39],
+    points: [
+      [14, 2],
+      [35, 7],
+      [29, 35],
+      [20, 26],
+      [8, 30],
+    ],
+  },
+  {
+    color: [22, 71, 53],
+    points: [
+      [1, 4],
+      [23, 2],
+      [26, 33],
+      [14, 27],
+      [4, 35],
+    ],
+  },
+];
 
 function crc32(buffer) {
   let crc = 0xffffffff;
@@ -57,22 +77,12 @@ function encodePng(width, height, rgba) {
   ]);
 }
 
-function insideRoundedRect(x, y, left, top, right, bottom, radius) {
-  if (x < left || x > right || y < top || y > bottom) return false;
-  const cx = Math.min(Math.max(x, left + radius), right - radius);
-  const cy = Math.min(Math.max(y, top + radius), bottom - radius);
-  const dx = x - cx;
-  const dy = y - cy;
-  return dx * dx + dy * dy <= radius * radius;
-}
-
 function insidePolygon(x, y, points) {
   let inside = false;
   for (let i = 0, j = points.length - 1; i < points.length; j = i, i += 1) {
     const [xi, yi] = points[i];
     const [xj, yj] = points[j];
-    const intersects =
-      yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi;
+    const intersects = yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi;
     if (intersects) inside = !inside;
   }
   return inside;
@@ -95,23 +105,10 @@ function renderIcon(size) {
         for (let sx = 0; sx < scale; sx += 1) {
           const x = px * scale + sx + 0.5;
           const y = py * scale + sy + 0.5;
-          const u = x / big;
-          const v = y / big;
-
           let color = null;
-          if (insideRoundedRect(u, v, 0.04, 0.04, 0.96, 0.96, 0.2)) {
-            color = GREEN;
-            const bookmark = [
-              [0.31, 0.2],
-              [0.69, 0.2],
-              [0.69, 0.82],
-              [0.5, 0.65],
-              [0.31, 0.82],
-            ];
-            if (insidePolygon(u, v, bookmark)) color = CREAM;
-            if (u > 0.435 && u < 0.565 && v > 0.29 && v < 0.375) color = ORANGE;
+          for (const ribbon of ribbons) {
+            if (insidePolygon((36 * x) / big, (36 * y) / big, ribbon.points)) color = ribbon.color;
           }
-
           if (color) {
             r += color[0];
             g += color[1];
@@ -140,10 +137,12 @@ for (const size of [16, 32, 48, 96, 128]) {
   writeFileSync(resolve(EXT_ICON_DIR, `${size}.png`), renderIcon(size));
 }
 
-const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128">
-  <rect x="5" y="5" width="118" height="118" rx="26" fill="#173f33"/>
-  <path d="M40 26h48v79L64 83 40 105V26Z" fill="#fff8ec"/>
-  <rect x="56" y="37" width="16" height="11" rx="2" fill="#dd5e2a"/>
+const paths = ribbons.map(({ color, points }) => {
+  const hex = color.map((value) => value.toString(16).padStart(2, '0')).join('');
+  return `  <path fill="#${hex}" d="M${points.map((point) => point.join(' ')).join('L')}Z"/>`;
+});
+const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 36 36">
+${paths.join('\n')}
 </svg>
 `;
 writeFileSync(resolve(WEB_PUBLIC_DIR, 'favicon.svg'), svg);

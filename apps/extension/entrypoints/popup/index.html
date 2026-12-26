@@ -1,4 +1,4 @@
-<!DOCTYPE html>
+<!doctype html>
 <html lang="en">
   <head>
     <meta charset="UTF-8" />
@@ -10,15 +10,8 @@
     <div class="app">
       <header class="topbar">
         <div class="brand">
-          <span class="brand-mark" aria-hidden="true">
-            <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-              <path d="M6 4h12a1 1 0 0 1 1 1v15l-7-4-7 4V5a1 1 0 0 1 1-1Z" />
-            </svg>
-          </span>
-          <div>
-            <div class="brand-name">Nestmark</div>
-            <div class="brand-sub" id="tagline">Local-first X archive</div>
-          </div>
+          <span class="brand-mark" aria-hidden="true"></span>
+          <span class="brand-name">Nestmark</span>
         </div>
         <span class="version">v0.1.0</span>
       </header>
@@ -27,7 +20,7 @@
         <div class="stat-row">
           <div>
             <div class="stat-value" id="libraryCount">0</div>
-            <div class="stat-label" id="libraryLabel">bookmarks in your local library</div>
+            <div class="stat-label" id="libraryLabel">bookmarks in this extension</div>
           </div>
           <div class="status-pill" id="statusPill" data-status="idle">
             <span class="status-dot" aria-hidden="true"></span>
@@ -45,50 +38,82 @@
           <span id="syncLabel">Sync X bookmarks</span>
         </button>
         <p class="hint" id="syncHint">
-          Sync scans Bookmarks. Opening Bookmarks or a post on X can also refresh media links for saved items. Export JSON here, then import it in the web workspace.
+          Sync scans your X bookmarks. Visiting Bookmarks or a post can also refresh media links for
+          saved posts.
         </p>
       </section>
 
+      <p class="transfer">Export JSON, then import it in the web workspace.</p>
       <div class="actions">
-        <button class="secondary" id="openWorkspace" type="button">
-          <span id="openWorkspaceLabel">Open workspace</span>
-          <span aria-hidden="true">↗</span>
-        </button>
         <button class="secondary" id="exportButton" type="button">
           <span id="exportLabel">Export JSON</span>
         </button>
+        <button class="secondary" id="openWorkspace" type="button">
+          <span id="openWorkspaceLabel">Open workspace</span>
+          <svg
+            width="15"
+            height="15"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.8"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M5 19 19 5M6 5h13v13" />
+          </svg>
+        </button>
       </div>
       <button class="secondary secondary--wide" id="openMedia" type="button">
-        <svg viewBox="0 0 24 24" width="14" height="14" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <svg
+          viewBox="0 0 24 24"
+          width="14"
+          height="14"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          aria-hidden="true"
+        >
           <path d="M12 4v11m0 0 4-4m-4 4-4-4" />
           <path d="M5 19h14" />
         </svg>
-        <span>Media library · download videos, GIFs &amp; images</span>
+        <span>Media library</span>
       </button>
-      <div class="sub-actions">
-        <button class="link-button" id="clearButton" type="button">
-          <span id="clearLabel">Clear local library</span>
-        </button>
+      <div class="preferences">
+        <details class="settings">
+          <summary id="settingsLabel">Settings</summary>
+          <label for="webAppUrl" id="webAppUrlLabel">Workspace URL</label>
+          <input
+            id="webAppUrl"
+            type="url"
+            spellcheck="false"
+            placeholder="https://hiash02.github.io/nestmark/app"
+            autocomplete="off"
+          />
+          <p class="hint" id="webAppUrlHint">
+            Defaults to the hosted workspace. Change it if you self-host or run locally
+            (http://localhost:5173/app).
+          </p>
+        </details>
+
+        <div class="sub-actions">
+          <button class="link-button" id="clearButton" type="button">
+            <span id="clearLabel">Clear local library</span>
+          </button>
+        </div>
       </div>
-
-      <details class="settings">
-        <summary id="settingsLabel">Settings</summary>
-        <label for="webAppUrl" id="webAppUrlLabel">Workspace URL</label>
-        <input
-          id="webAppUrl"
-          type="url"
-          spellcheck="false"
-          placeholder="https://hiash02.github.io/nestmark/app"
-          autocomplete="off"
-        />
-        <p class="hint" id="webAppUrlHint">
-          Defaults to the hosted workspace. Change it if you self-host or run locally (http://localhost:5173/app).
-        </p>
-      </details>
-
       <footer>
-        <span id="footerNote">Open source · MIT · No server</span>
-        <a id="githubLink" href="https://github.com/HiAsh02/nestmark" target="_blank" rel="noreferrer">GitHub</a>
+        <span id="footerNote">Local storage · MIT</span>
+        <a
+          id="githubLink"
+          href="https://github.com/HiAsh02/nestmark"
+          target="_blank"
+          rel="noreferrer"
+          >GitHub</a
+        >
       </footer>
 
       <div class="toast" id="toast" role="status" aria-live="polite"></div>

@@ -18,7 +18,8 @@
     "build:extension:firefox": "npm run build:firefox -w @nestmark/extension",
     "test": "vitest run",
     "typecheck": "npm run typecheck --workspaces --if-present",
-    "smoke:extension": "node scripts/smoke-extension.mjs"
+    "smoke:extension": "node scripts/smoke-extension.mjs",
+    "smoke:web": "node scripts/smoke-web.mjs"
   },
   "devDependencies": {
     "fake-indexeddb": "^6.2.9",

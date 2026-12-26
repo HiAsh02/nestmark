@@ -294,7 +294,7 @@ function bindEvents(): void {
   ui.openWorkspace.addEventListener('click', () => void handleOpenWorkspace());
   ui.openMedia.addEventListener('click', () => void handleOpenMedia());
   ui.webAppInput.addEventListener('change', handleWebAppUrlChange);
-  window.addEventListener('unload', () => {
+  window.addEventListener('pagehide', () => {
     if (pollTimer !== undefined) window.clearInterval(pollTimer);
   });
 }

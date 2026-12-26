@@ -31,9 +31,7 @@ export default function App() {
 
   useEffect(() => {
     document.title =
-      route === '/app'
-        ? 'Local workspace — Nestmark'
-        : 'Nestmark — Your X bookmarks, finally yours';
+      route === '/app' ? 'Library · Nestmark' : 'Nestmark · A home for your X bookmarks';
   }, [route]);
 
   const navigate = useCallback((to: Route) => {

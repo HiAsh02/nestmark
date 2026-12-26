@@ -36,7 +36,9 @@ export function tokenize(text: string): string[] {
     if (!token) continue;
     if (CJK_RE.test(token)) {
       for (const part of getSegmenter().segment(token)) {
-        if (part.isWordLike && part.segment.trim()) tokens.push(part.segment);
+        // Some engines classify an isolated Han query (e.g. 书签) as non-word
+        // even though they emit that same word when indexing a sentence.
+        if (part.isWordLike || CJK_RE.test(part.segment)) tokens.push(part.segment);
       }
     } else {
       tokens.push(token);
