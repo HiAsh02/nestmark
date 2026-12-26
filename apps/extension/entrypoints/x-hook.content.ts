@@ -1,5 +1,5 @@
 import { defineContentScript } from 'wxt/utils/define-content-script';
-import type { MediaItem } from '@nestmark/core';
+import { mergeMediaLists, type MediaItem } from '@nestmark/core';
 import { extractMediaFromGraphql, isRelevantGraphqlUrl } from '../lib/x-media';
 
 const CAPTURE_SOURCE = 'nestmark-x-capture';
@@ -16,16 +16,23 @@ function postMedia(media: Record<string, MediaItem[]>): void {
   }
 }
 
+function inScope(): boolean {
+  return /^\/i\/bookmarks\/?$|^\/[^/]+\/status\/\d+/.test(window.location.pathname);
+}
+
 function publish(payload: unknown): void {
+  if (!inScope()) return;
   try {
     const media = extractMediaFromGraphql(payload);
     const delta: Record<string, MediaItem[]> = {};
     for (const [tweetId, items] of Object.entries(media)) {
       const previous = capturedMedia.get(tweetId);
-      if (!previous || previous.length < items.length) {
-        capturedMedia.set(tweetId, items);
-        delta[tweetId] = items;
-      }
+      const merged = previous ? mergeMediaLists(previous, items) : items;
+      if (JSON.stringify(previous) === JSON.stringify(merged)) continue;
+      capturedMedia.delete(tweetId);
+      capturedMedia.set(tweetId, merged);
+      if (capturedMedia.size > 500) capturedMedia.delete(capturedMedia.keys().next().value!);
+      delta[tweetId] = merged;
     }
     if (Object.keys(delta).length > 0) postMedia(delta);
   } catch {
@@ -75,7 +82,7 @@ function installFetchHook(): void {
     const result = originalFetch.apply(this, args);
     try {
       const url = requestUrl(args[0]);
-      if (isRelevantGraphqlUrl(url)) {
+      if (inScope() && isRelevantGraphqlUrl(url)) {
         result
           .then((response) => {
             try {
@@ -122,7 +129,7 @@ function installXhrHook(): void {
   proto.send = function patchedSend(this: XMLHttpRequest, ...args: unknown[]) {
     try {
       const url = (this as unknown as Record<string, unknown>)[urlKey];
-      if (typeof url === 'string' && isRelevantGraphqlUrl(url)) {
+      if (typeof url === 'string' && inScope() && isRelevantGraphqlUrl(url)) {
         this.addEventListener('load', () => {
           try {
             if (this.responseType === 'json') publish(this.response);

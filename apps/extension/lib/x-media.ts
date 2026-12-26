@@ -1,5 +1,6 @@
 import {
   bestMediaDownloadUrl,
+  mergeMediaLists,
   normalizeMediaItems,
   safeHttpUrl,
   type MediaItem,
@@ -8,7 +9,7 @@ import {
 } from '@nestmark/core';
 
 const GRAPHQL_MEDIA_OPERATION_RE =
-  /\/(Bookmarks|Bookmark[A-Za-z]*|TweetDetail|TweetResult[A-Za-z]*|TweetLookup|UserTweets|SearchTimeline)\b/;
+  /\/(Bookmarks|Bookmark[A-Za-z]*|TweetDetail|TweetResult[A-Za-z]*|TweetLookup)\b/;
 
 export function isRelevantGraphqlUrl(url: string): boolean {
   return url.includes('/i/api/graphql/') && GRAPHQL_MEDIA_OPERATION_RE.test(url);
@@ -205,7 +206,7 @@ export function extractMediaFromGraphql(payload: unknown): Record<string, MediaI
       }
       if (media.length > 0) {
         const existing = found.get(id);
-        if (!existing || existing.length < media.length) found.set(id, media);
+        found.set(id, existing ? mergeMediaLists(existing, media) : media);
       }
     }
 
@@ -300,15 +301,7 @@ export function mergeCapturedMedia(
   domMedia: MediaItem[],
   captured: MediaItem[] | undefined,
 ): MediaItem[] {
-  if (!captured || captured.length === 0) return domMedia;
-  const seen = new Set<string>();
-  const merged: MediaItem[] = [];
-  for (const item of [...captured, ...domMedia.filter((entry) => entry.type === 'link')]) {
-    if (seen.has(item.url)) continue;
-    seen.add(item.url);
-    merged.push(item);
-  }
-  return normalizeMediaItems(merged);
+  return captured ? mergeMediaLists(domMedia, captured) : domMedia;
 }
 
 export function visualMedia(media: MediaItem[]): MediaItem[] {
@@ -334,6 +327,9 @@ export function selectDownloadableMedia(
     if (!allowed.has(item.type)) continue;
     const url = bestMediaDownloadUrl(item);
     if (!url) continue;
+    const parsed = new URL(url);
+    const host = item.type === 'image' ? 'pbs.twimg.com' : 'video.twimg.com';
+    if (parsed.protocol !== 'https:' || parsed.host !== host || parsed.username || parsed.password) continue;
     selected.push({ media: item, url });
   }
   return selected;

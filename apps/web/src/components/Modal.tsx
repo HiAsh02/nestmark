@@ -14,18 +14,34 @@ export function Modal({ title, subtitle, onClose, children, footer, wide = false
   const titleId = useId();
   const dialogRef = useRef<HTMLDivElement>(null);
 
+  const closeRef = useRef(onClose);
+  useEffect(() => { closeRef.current = onClose; }, [onClose]);
+
   useEffect(() => {
     const previousFocus = document.activeElement as HTMLElement | null;
     dialogRef.current?.focus();
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
+      if (event.key === 'Escape') closeRef.current();
+      const dialog = dialogRef.current;
+      if (event.key !== 'Tab' || !dialog) return;
+      const controls = dialog.querySelectorAll<HTMLElement>(
+        'button:enabled, input:enabled, select:enabled, textarea:enabled, a[href], [tabindex="0"]',
+      );
+      const first = controls[0];
+      const last = controls[controls.length - 1];
+      if (!first || !last) return;
+      const focus = document.activeElement;
+      if (focus === dialog || !dialog.contains(focus) || focus === (event.shiftKey ? first : last)) {
+        event.preventDefault();
+        (event.shiftKey ? last : first).focus();
+      }
     };
     window.addEventListener('keydown', onKeyDown);
     return () => {
       window.removeEventListener('keydown', onKeyDown);
       previousFocus?.focus?.();
     };
-  }, [onClose]);
+  }, []);
 
   return createPortal(
     <div

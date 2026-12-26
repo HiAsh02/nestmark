@@ -1,6 +1,7 @@
 import { defineBackground } from 'wxt/utils/define-background';
 import { browser } from 'wxt/browser';
 import {
+  mergeMediaLists,
   normalizeMediaItems,
   type MediaItem,
   type SyncProgress,
@@ -10,7 +11,8 @@ import {
   getCachedMedia,
   getItem,
   getMeta,
-  putCachedMedia,
+  clearItems,
+  finishSync,
   setMeta,
   updateItemMedia,
   upsertItems,
@@ -99,16 +101,19 @@ export default defineBackground(() => {
     scrolls: 0,
     message: 'Ready to archive.',
   };
+  let runId = '';
+  let added = 0;
+  let updated = 0;
   let activeTabId: number | null = null;
   let lastHeartbeat = 0;
 
   async function hydrateFromDb(): Promise<void> {
     try {
       progress.archivedTotal = await countItems();
-      const lastSync = await getMeta<{ at: string; captured: number }>('lastSync');
+      const lastSync = await getMeta<{ at: string; captured: number; added?: number }>('lastSync');
       if (progress.status === 'idle' && lastSync) {
         const when = new Date(lastSync.at).toLocaleString();
-        progress.message = `Last sync: ${lastSync.captured} new bookmarks · ${when}`;
+        progress.message = `Last sync: ${lastSync.captured} scanned${lastSync.added == null ? '' : ` · ${lastSync.added} new`} · ${when}`;
       }
     } catch (error) {
       console.error('[nestmark] could not read local library', error);
@@ -139,9 +144,10 @@ export default defineBackground(() => {
     }
 
     const tabs = await browser.tabs.query({ url: X_TABS_PATTERN });
-    const tab =
-      tabs.find((candidate) => candidate.active && candidate.url?.includes('/i/bookmarks')) ??
-      tabs.find((candidate) => candidate.url?.includes('/i/bookmarks'));
+    const bookmarkTabs = tabs.filter(tab =>
+      tab.url && /^https:\/\/x\.com\/i\/bookmarks\/?(?:[?#]|$)/.test(tab.url),
+    );
+    const tab = bookmarkTabs.find(tab => tab.active) ?? bookmarkTabs[0];
 
     if (!tab) {
       await browser.tabs.create({ url: BOOKMARKS_URL, active: true });
@@ -176,21 +182,18 @@ export default defineBackground(() => {
     };
 
     try {
-      await sendToTabWithRetry(tab.id, { type: 'CONTENT_START_SYNC' });
+      runId = crypto.randomUUID();
+      added = updated = 0;
+      await setMeta('activeRun', runId);
+      await setMeta('lastAttempt', { status: 'running', at: progress.startedAt });
+      await sendToTabWithRetry(tab.id, { type: 'CONTENT_START_SYNC', runId });
       return { ok: true, tabId: tab.id };
     } catch (error) {
       const message =
         error instanceof TabSyncError
           ? error.message
           : 'Could not reach the X bookmarks tab. Reload x.com/i/bookmarks, then try again.';
-      progress = {
-        ...progress,
-        status: 'error',
-        message,
-        error: message,
-        finishedAt: new Date().toISOString(),
-      };
-      activeTabId = null;
+      await finishRun('error', 0, 0, message);
       return { ok: false, error: message };
     }
   }
@@ -202,7 +205,7 @@ export default defineBackground(() => {
     progress = { ...progress, status: 'stopping', message: 'Stopping after the current step…' };
     if (activeTabId !== null) {
       try {
-        await browser.tabs.sendMessage(activeTabId, { type: 'CONTENT_STOP_SYNC' });
+        await browser.tabs.sendMessage(activeTabId, { type: 'CONTENT_STOP_SYNC', runId });
       } catch {
         // The tab may already be gone; tabs.onRemoved normally handles this.
       }
@@ -222,37 +225,20 @@ export default defineBackground(() => {
       Date.now() - lastHeartbeat > HEARTBEAT_TIMEOUT_MS
     ) {
       const message = 'The X tab stopped responding. Reload x.com/i/bookmarks and try again.';
-      progress = {
-        ...progress,
-        status: 'error',
-        error: message,
-        message,
-        finishedAt: new Date().toISOString(),
-      };
-      activeTabId = null;
+      await finishRun('error', progress.captured, progress.scrolls, message);
     }
     return { ...progress };
   }
 
   async function handleBatch(
     items: Extract<ContentEvent, { type: 'SYNC_BATCH' }>['items'],
-    senderTabId: number | undefined,
   ): Promise<BatchAck> {
-    if (activeTabId !== null && senderTabId !== activeTabId) {
-      return { ok: false, error: 'Ignored a batch from an unexpected tab.' };
-    }
-    if (activeTabId === null && senderTabId !== undefined) {
-      activeTabId = senderTabId;
-    }
     lastHeartbeat = Date.now();
     try {
-      const result = await upsertItems(items);
-      progress = {
-        ...progress,
-        archivedTotal: result.total,
-        tabId: senderTabId ?? progress.tabId,
-        status: progress.status === 'idle' ? 'running' : progress.status,
-      };
+      const result = await upsertItems(items, runId);
+      added += result.added;
+      updated += result.updated;
+      progress.archivedTotal = result.total;
       return { ok: true, total: result.total };
     } catch (error) {
       return { ok: false, error: errorMessage(error) };
@@ -265,7 +251,6 @@ export default defineBackground(() => {
     lastHeartbeat = Date.now();
     progress = {
       ...progress,
-      status: progress.status === 'idle' ? 'running' : progress.status,
       captured: Math.max(progress.captured, message.captured),
       scrolls: Math.max(progress.scrolls, message.scrolls),
       message: message.message,
@@ -280,6 +265,27 @@ export default defineBackground(() => {
     message: string,
   ): Promise<SimpleAck> {
     const finishedAt = new Date().toISOString();
+    if (progress.status === 'stopping') {
+      status = 'stopped';
+      message = 'Scan stopped. Saved items were kept.';
+    }
+    if (status === 'complete' && captured === 0) {
+      status = 'error';
+      message = 'No readable bookmarks were saved.';
+    }
+    if (status === 'complete') message += ` ${added} new · ${updated} updates.`;
+    try {
+      const valid = await finishSync(runId, status, {
+        at: finishedAt, captured, added, updated, scrolls, message,
+      });
+      if (!valid && status === 'complete') {
+        status = 'error';
+        message = 'The library was cleared or the sync expired.';
+      }
+    } catch (error) {
+      status = 'error';
+      message = errorMessage(error);
+    }
     let total = progress.archivedTotal;
     try {
       total = await countItems();
@@ -298,13 +304,7 @@ export default defineBackground(() => {
     };
     activeTabId = null;
     lastHeartbeat = 0;
-    if (status !== 'error' || captured > 0) {
-      try {
-        await setMeta('lastSync', { at: finishedAt, captured, scrolls });
-      } catch {
-        // Sync metadata is a convenience; never fail the run over it.
-      }
-    }
+    runId = '';
     return { ok: true };
   }
 
@@ -312,9 +312,15 @@ export default defineBackground(() => {
     message: ContentEvent,
     senderTabId: number | undefined,
   ): Promise<AnyResponse> {
+    if (activeTabId === null || senderTabId !== activeTabId || message.runId !== runId) {
+      return { ok: false, error: 'Ignored a message from an inactive sync.' };
+    }
+    if (progress.status === 'stopping' && (message.type === 'SYNC_BATCH' || message.type === 'SYNC_PROGRESS')) {
+      return { ok: false, error: 'Sync is stopping.' };
+    }
     switch (message.type) {
       case 'SYNC_BATCH':
-        return handleBatch(message.items, senderTabId);
+        return handleBatch(message.items);
       case 'SYNC_PROGRESS':
         return handleProgress(message);
       case 'SYNC_COMPLETE':
@@ -342,17 +348,13 @@ export default defineBackground(() => {
     if (!message.media || typeof message.media !== 'object') {
       return { ok: false, error: 'Invalid media capture payload.' };
     }
-    const capturedAt = new Date().toISOString();
     const tweetIds: string[] = [];
 
-    for (const [tweetId, rawMedia] of Object.entries(message.media)) {
+    for (const [tweetId, rawMedia] of Object.entries(message.media).slice(0, 500)) {
       if (!/^\d+$/.test(tweetId)) continue;
       const media = normalizeMediaItems(rawMedia);
       if (media.length === 0) continue;
-      await putCachedMedia({ tweetId, media, capturedAt, source: 'graphql' });
-      await updateItemMedia(tweetId, media);
-      tweetIds.push(tweetId);
-      if (tweetIds.length >= 500) break;
+      if (await updateItemMedia(tweetId, media)) tweetIds.push(tweetId);
     }
 
     if (tweetIds.length > 0) {
@@ -365,17 +367,23 @@ export default defineBackground(() => {
     return { ok: true, captured: tweetIds.length };
   }
 
-  async function resolveMediaForTweet(tweetId: string): Promise<MediaItem[]> {
-    const cached = await getCachedMedia(tweetId);
-    if (cached && selectDownloadableMedia(cached.media, ['image', 'video', 'gif']).length > 0) {
-      return cached.media;
-    }
+  async function resolveMediaForTweet(tweetId: string, types: MediaDownloadType[]): Promise<MediaItem[]> {
+    const [item, cached] = await Promise.all([getItem(tweetId), getCachedMedia(tweetId)]);
+    if (!item) throw new Error('This bookmark is no longer in the library.');
+    const local = mergeMediaLists(item.media, cached?.media ?? []);
+    const selected = selectDownloadableMedia(local, types);
+    const hasAllTypes = types.every(type => selected.some(entry => entry.media.type === type));
+    const matching = local.filter(item => types.some(type => type === item.type));
+    if (hasAllTypes && selected.length === matching.length) return local;
 
-    const media = await fetchSyndicationMedia(tweetId);
-    const capturedAt = new Date().toISOString();
-    await putCachedMedia({ tweetId, media, capturedAt, source: 'syndication' });
-    await updateItemMedia(tweetId, media);
-    return media;
+    try {
+      const media = await fetchSyndicationMedia(tweetId);
+      const updated = await updateItemMedia(tweetId, media, 'syndication');
+      return updated ? mergeMediaLists(local, updated.media) : [];
+    } catch (error) {
+      if (selected.length) return local;
+      throw error;
+    }
   }
 
   async function handleMediaDownload(request: MediaDownloadRequest): Promise<MediaDownloadResponse> {
@@ -393,7 +401,7 @@ export default defineBackground(() => {
 
     let media: MediaItem[];
     try {
-      media = await resolveMediaForTweet(tweetId);
+      media = await resolveMediaForTweet(tweetId, types);
     } catch (error) {
       const reason = errorMessage(error);
       return {
@@ -419,22 +427,23 @@ export default defineBackground(() => {
     const handle = item?.author.handle ?? request.handle ?? 'x';
     const files: MediaDownloadFile[] = [];
 
-    try {
-      for (let index = 0; index < selected.length; index += 1) {
-        const entry = selected[index];
-        if (!entry) continue;
-        const filename = buildMediaFilename(handle, tweetId, entry.media, index, selected.length);
+    const warnings: string[] = [];
+    for (const type of types) {
+      if (!selected.some(entry => entry.media.type === type)) warnings.push(`No ${type} link available`);
+    }
+    for (let index = 0; index < selected.length; index += 1) {
+      const entry = selected[index];
+      if (!entry) continue;
+      const filename = buildMediaFilename(handle, tweetId, entry.media, index, selected.length);
+      try {
         const downloadId = await startDownload(entry.url, filename);
         files.push({ filename, type: entry.media.type, downloadId });
+      } catch (error) {
+        warnings.push(`${filename}: ${errorMessage(error)}`);
       }
-      return { ok: true, tweetId, files };
-    } catch (error) {
-      return {
-        ok: false,
-        tweetId,
-        error: `Could not start the download: ${errorMessage(error)}`,
-      };
     }
+    if (!files.length) return { ok: false, tweetId, error: warnings.join(' · ') };
+    return { ok: true, tweetId, files, warnings };
   }
 
   async function handleMessage(
@@ -442,6 +451,11 @@ export default defineBackground(() => {
     senderTabId: number | undefined,
   ): Promise<AnyResponse> {
     switch (message.type) {
+      case 'CLEAR_LIBRARY':
+        if (activeTabId !== null) return { ok: false, error: 'Stop syncing before clearing the library.' };
+        await clearItems();
+        progress = { status: 'idle', message: 'Ready to archive.', captured: 0, scrolls: 0, archivedTotal: 0 };
+        return { ok: true };
       case 'SYNC_START':
         return handleStart();
       case 'SYNC_STOP':
@@ -465,30 +479,32 @@ export default defineBackground(() => {
     }
   }
 
+  // Serialize state transitions, including starts from two open popups. Downloads
+  // and passive enrichment do not hold up Stop or Clear during a network request.
+  let pending = Promise.resolve();
+  function enqueue<T>(task: () => Promise<T>): Promise<T> {
+    const result = pending.then(task);
+    pending = result.then(() => undefined, () => undefined);
+    return result;
+  }
+
   browser.runtime.onMessage.addListener((rawMessage, sender, sendResponse) => {
     const message = rawMessage as RuntimeMessage | undefined;
     if (!message || typeof message.type !== 'string') return false;
     if (message.type.startsWith('CONTENT_')) return false;
 
-    handleMessage(message, sender.tab?.id)
-      .then((response) => sendResponse(response))
+    const task = () => handleMessage(message, sender.tab?.id);
+    const result = message.type.startsWith('MEDIA_') ? task() : enqueue(task);
+    result.then((response) => sendResponse(response))
       .catch((error) => sendResponse({ ok: false, error: errorMessage(error) }));
     return true;
   });
 
   browser.tabs.onRemoved.addListener((tabId) => {
-    if (tabId !== activeTabId) return;
-    if (progress.status !== 'running' && progress.status !== 'stopping') return;
-    const message = 'The X tab was closed before sync finished.';
-    progress = {
-      ...progress,
-      status: 'error',
-      error: message,
-      message,
-      finishedAt: new Date().toISOString(),
-    };
-    activeTabId = null;
-    lastHeartbeat = 0;
+    void enqueue(async () => {
+      if (tabId !== activeTabId) return;
+      await finishRun('error', progress.captured, progress.scrolls, 'The X tab was closed before sync finished.');
+    });
   });
 
   browser.runtime.onInstalled.addListener(() => {

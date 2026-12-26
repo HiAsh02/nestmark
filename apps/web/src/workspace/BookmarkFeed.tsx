@@ -19,6 +19,7 @@ interface BookmarkFeedProps {
   onLoadMore: () => void;
   onFolderChange: (id: string, folder: string | null) => void;
   onRequestNewFolder: (id: string) => void;
+  showImages: boolean;
   onRemove: (id: string) => void;
 }
 
@@ -51,6 +52,7 @@ export function BookmarkFeed({
   onLoadMore,
   onFolderChange,
   onRequestNewFolder,
+  showImages,
   onRemove,
 }: BookmarkFeedProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -134,6 +136,7 @@ export function BookmarkFeed({
               folders={folders}
               onFolderChange={onFolderChange}
               onRequestNewFolder={onRequestNewFolder}
+              showImages={showImages}
               onRemove={onRemove}
             />,
           );

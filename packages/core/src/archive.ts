@@ -81,8 +81,8 @@ export function normalizeHandle(value: unknown): string | undefined {
 }
 
 function normalizeId(value: unknown): string | undefined {
-  if (typeof value === 'number' && Number.isFinite(value)) {
-    return String(Math.trunc(value));
+  if (typeof value === 'number' && Number.isSafeInteger(value) && value >= 0) {
+    return String(value);
   }
   if (typeof value !== 'string') return undefined;
   const id = value.trim();
@@ -109,6 +109,7 @@ export function extractStatusFromUrl(
 ): { handle?: string; id?: string } {
   try {
     const url = new URL(value);
+    if (!/^(?:[\w-]+\.)*(?:x\.com|twitter\.com)$/i.test(url.hostname)) return {};
     const parts = url.pathname.split('/').filter(Boolean);
     const statusIndex = parts.indexOf('status');
     if (statusIndex < 0) return {};
@@ -283,6 +284,9 @@ function parseArchiveItem(
   const rawUrl = safeHttpUrl(raw.url);
   const status = rawUrl ? extractStatusFromUrl(rawUrl) : {};
 
+  if (typeof raw.id === 'number' && !Number.isSafeInteger(raw.id) && !status.id) {
+    return { warning: `Item ${index + 1}: unsafe numeric id. Use a string or an exact X status URL. Skipped.` };
+  }
   const id = normalizeId(raw.id) ?? status.id;
   if (!id) {
     return { warning: `Item ${index + 1}: missing or invalid id, skipped.` };
@@ -335,6 +339,7 @@ function parseArchiveItem(
 
   const folder = cleanString(raw.folder, 80);
   if (folder) item.folder = folder;
+  else if (raw.folderCleared === true) item.folderCleared = true;
 
   const tags = normalizeTags(raw.tags);
   if (tags) item.tags = tags;
@@ -472,6 +477,10 @@ export function parseArchiveText(text: string): ParseArchiveResult {
     parsed = records;
   }
 
+  // A single NDJSON line is also a valid JSON object.
+  if (isRecord(parsed) && !('items' in parsed) && ('id' in parsed || 'url' in parsed)) {
+    return parseArchiveInput([parsed]);
+  }
   return parseArchiveInput(parsed);
 }
 
@@ -489,43 +498,66 @@ function unionTags(a: string[] | undefined, b: string[] | undefined): string[] |
   return tags.length > 0 ? tags : undefined;
 }
 
-/**
- * Merges media lists without downgrading captured video/GIF variants back to
- * DOM poster placeholders on a later sync. Richer motion media wins, images
- * prefer the incoming list, and link cards are unioned.
- */
-export function mergeMediaLists(previous: MediaItem[], incoming: MediaItem[]): MediaItem[] {
-  if (previous.length === 0) return normalizeMediaItems(incoming);
-  if (incoming.length === 0) return normalizeMediaItems(previous);
-
-  const rank = (items: MediaItem[]) =>
-    items.reduce(
-      (score, item) =>
-        score +
-        (item.downloadUrl ? 4 : 0) +
-        (item.variants && item.variants.length > 0 ? 2 : 0) +
-        (item.type === 'video' || item.type === 'gif' ? 1 : 0),
-      0,
-    );
-
-  const pickGroup = (predicate: (item: MediaItem) => boolean): MediaItem[] => {
-    const prevGroup = previous.filter(predicate);
-    const nextGroup = incoming.filter(predicate);
-    if (prevGroup.length === 0) return nextGroup;
-    if (nextGroup.length === 0) return prevGroup;
-    return rank(nextGroup) >= rank(prevGroup) ? nextGroup : prevGroup;
-  };
-
-  const motion = pickGroup((item) => item.type === 'video' || item.type === 'gif');
-  const images = pickGroup((item) => item.type === 'image');
-  const links = [...incoming, ...previous].filter((item) => item.type === 'link');
-  return normalizeMediaItems([...motion, ...images, ...links]);
+function mediaIdentity(url: string): string {
+  const parsed = new URL(url);
+  // X uses both /photo.jpg?name=orig and /photo?format=jpg&name=small.
+  if (parsed.hostname === 'pbs.twimg.com') {
+    return parsed.origin + parsed.pathname.replace(/\.(jpg|jpeg|png|webp)$/i, '');
+  }
+  return url;
 }
 
-/**
- * Merge incoming items into an existing library. Existing folder/tags are preserved
- * when the incoming item does not carry them, so re-syncing never wipes local work.
- */
+function mediaKeys(item: MediaItem): string[] {
+  if (item.type === 'link') return ['link:' + item.url];
+  return [item.url, item.thumbnailUrl, item.downloadUrl, ...(item.variants ?? []).map(v => v.url)]
+    .filter((url): url is string => Boolean(url))
+    .map(mediaIdentity);
+}
+
+function combineMedia(a: MediaItem, b: MediaItem): MediaItem {
+  const motion = (m: MediaItem) => m.type === 'video' || m.type === 'gif';
+  const score = (m: MediaItem) => (motion(m) ? 4 : 0) + (m.downloadUrl ? 2 : 0)
+    + (m.downloadUrl?.includes('name=orig') ? 1 : 0);
+  const merged = score(b) > score(a) ? { ...a, ...b } : { ...b, ...a };
+  const variants = normalizeVariants([...(a.variants ?? []), ...(b.variants ?? [])]
+    .sort((x, y) => (y.bitrate ?? 0) - (x.bitrate ?? 0)));
+  if (variants) merged.variants = variants;
+  if (motion(merged)) {
+    const best = variants?.find(v => v.contentType === 'video/mp4');
+    if (best) merged.url = merged.downloadUrl = best.url;
+    else if (!motion(a) || !motion(b)) {
+      const video = motion(a) ? a : b;
+      if (!video.downloadUrl) delete merged.downloadUrl;
+    }
+  }
+  return merged;
+}
+
+/** Match renditions of the same attachment, retaining unrelated media and links. */
+export function mergeMediaLists(previous: MediaItem[], incoming: MediaItem[]): MediaItem[] {
+  const merged: MediaItem[] = [];
+  const indexes = new Map<string, number>();
+  for (const item of [...normalizeMediaItems(previous), ...normalizeMediaItems(incoming)]) {
+    const keys = mediaKeys(item);
+    const index = keys.map(key => indexes.get(key)).find(i => i !== undefined) ?? merged.length;
+    const existing = merged[index];
+    merged[index] = existing ? combineMedia(existing, item) : item;
+    for (const key of keys) indexes.set(key, index);
+  }
+  return merged.slice(0, 24);
+}
+
+// Compare JSON data independently of key insertion order and absent optional fields.
+function sameData(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (Array.isArray(a) && Array.isArray(b)) {
+    return a.length === b.length && a.every((value, i) => sameData(value, b[i]));
+  }
+  if (!isRecord(a) || !isRecord(b)) return false;
+  return [...new Set([...Object.keys(a), ...Object.keys(b)])].every(key => sameData(a[key], b[key]));
+}
+
+/** Preserve local organization, filling missing fields from older or sparse copies. */
 export function mergeItems(existing: ArchiveItem[], incoming: ArchiveItem[]): MergeResult {
   const byId = new Map<string, ArchiveItem>();
   for (const item of existing) byId.set(item.id, item);
@@ -540,32 +572,37 @@ export function mergeItems(existing: ArchiveItem[], incoming: ArchiveItem[]): Me
       added += 1;
       continue;
     }
+    const older = Date.parse(next.capturedAt) < Date.parse(prev.capturedAt);
+    const [recent, other] = older ? [prev, next] : [next, prev];
+    const unknown = recent.author.handle === 'unknown';
+    const handle = unknown ? other.author.handle : recent.author.handle;
+    const name = (unknown || recent.author.name === recent.author.handle)
+      && other.author.handle === handle ? other.author.name : recent.author.name;
+    const shortened = recent.text.replace(/(?:…|\.\.\.)$/, '');
+    const truncated = shortened.length < recent.text.length && other.text.startsWith(shortened)
+      && other.text.length > recent.text.length;
     const merged: ArchiveItem = {
-      ...prev,
-      ...next,
-      author: {
-        handle: next.author.handle || prev.author.handle,
-        name: next.author.name || prev.author.name,
-        ...(next.author.avatarUrl
-          ? { avatarUrl: next.author.avatarUrl }
-          : prev.author.avatarUrl
-            ? { avatarUrl: prev.author.avatarUrl }
-            : {}),
-      },
-      text: next.text || prev.text,
-      url: next.url || prev.url,
-      createdAt: next.createdAt ?? prev.createdAt,
+      ...other,
+      ...recent,
+      author: { ...other.author, ...recent.author, handle, name },
+      text: truncated ? other.text : recent.text || other.text,
+      url: unknown ? other.url : recent.url,
+      createdAt: recent.createdAt ?? other.createdAt,
       media: mergeMediaLists(prev.media, next.media),
-      metrics: next.metrics ?? prev.metrics,
-      source: next.source,
-      capturedAt: next.capturedAt || prev.capturedAt,
     };
-    const folder = next.folder ?? prev.folder;
-    if (folder) merged.folder = folder;
+    if (other.metrics) merged.metrics = { ...other.metrics, ...recent.metrics };
+    if (prev.folderCleared) delete merged.folder;
+    else if (prev.folder) {
+      merged.folder = prev.folder;
+      delete merged.folderCleared;
+    }
     const tags = unionTags(prev.tags, next.tags);
     if (tags) merged.tags = tags;
-    byId.set(next.id, merged);
-    updated += 1;
+    // Merely seeing the same content again is not a content update.
+    if (!sameData(prev, { ...merged, capturedAt: prev.capturedAt })) {
+      byId.set(next.id, merged);
+      updated += 1;
+    }
   }
 
   return { items: [...byId.values()], added, updated };
@@ -633,7 +670,8 @@ export function toMarkdown(archive: Archive): string {
     lines.push(`## ${item.author.name} (@${item.author.handle})`);
     lines.push('');
     lines.push(`- **Link:** ${item.url}`);
-    lines.push(`- **Saved:** ${item.createdAt ?? 'Unknown'}`);
+    lines.push(`- **Published:** ${item.createdAt ?? 'Unknown'}`);
+    lines.push(`- **Captured:** ${item.capturedAt}`);
     lines.push(`- **Folder:** ${item.folder ?? 'Unsorted'}`);
     lines.push(`- **Tags:** ${(item.tags ?? []).join(', ') || '—'}`);
     lines.push('');

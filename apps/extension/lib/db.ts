@@ -66,31 +66,50 @@ export interface UpsertResult {
  * Upserts a batch in a single transaction. Existing folder/tags survive
  * re-syncs because merging happens inside the transaction before writing.
  */
-export async function upsertItems(incoming: ArchiveItem[]): Promise<UpsertResult> {
+export async function upsertItems(incoming: ArchiveItem[], runId?: string): Promise<UpsertResult> {
   if (incoming.length === 0) {
     const db = await getDb();
     return { added: 0, updated: 0, total: await db.count('items') };
   }
 
   const db = await getDb();
-  const tx = db.transaction('items', 'readwrite');
+  const tx = db.transaction(['items', 'meta'], 'readwrite');
+  const store = tx.objectStore('items');
+  if (runId && (await tx.objectStore('meta').get('activeRun'))?.value !== runId) {
+    throw new Error('The library was cleared or the sync expired.');
+  }
   let added = 0;
   let updated = 0;
 
   for (const item of incoming) {
-    const existing = await tx.store.get(item.id);
+    const existing = await store.get(item.id);
     if (existing) {
-      const merged = mergeItems([existing], [item]).items[0];
-      if (merged) await tx.store.put(merged);
-      updated += 1;
+      const result = mergeItems([existing], [item]);
+      if (result.updated && result.items[0]) await store.put(result.items[0]);
+      updated += result.updated;
     } else {
-      await tx.store.put(item);
+      await store.put(item);
       added += 1;
     }
   }
 
   await tx.done;
   return { added, updated, total: await db.count('items') };
+}
+
+export async function finishSync(
+  runId: string,
+  status: 'complete' | 'stopped' | 'error',
+  summary: { at: string; captured: number; added: number; updated: number; scrolls: number; message: string },
+): Promise<boolean> {
+  const db = await getDb();
+  const tx = db.transaction('meta', 'readwrite');
+  if ((await tx.store.get('activeRun'))?.value !== runId) return false;
+  await tx.store.delete('activeRun');
+  await tx.store.put({ key: 'lastAttempt', value: { ...summary, status } });
+  if (status === 'complete') await tx.store.put({ key: 'lastSync', value: summary });
+  await tx.done;
+  return true;
 }
 
 export async function getAllItems(): Promise<ArchiveItem[]> {
@@ -145,15 +164,22 @@ export async function putCachedMedia(entry: MediaCacheEntry): Promise<void> {
 export async function updateItemMedia(
   tweetId: string,
   media: MediaItem[],
+  source: MediaCacheEntry['source'] = 'graphql',
 ): Promise<ArchiveItem | null> {
   if (media.length === 0) return null;
   const db = await getDb();
-  const existing = await db.get('items', tweetId);
+  const tx = db.transaction(['items', 'media'], 'readwrite');
+  const items = tx.objectStore('items');
+  const existing = await items.get(tweetId);
   if (!existing) return null;
   const updated: ArchiveItem = {
     ...existing,
     media: mergeMediaLists(existing.media, media),
   };
-  await db.put('items', updated);
+  await items.put(updated);
+  await tx.objectStore('media').put({
+    tweetId, source, capturedAt: new Date().toISOString(), media: updated.media,
+  });
+  await tx.done;
   return updated;
 }

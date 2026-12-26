@@ -242,7 +242,15 @@ export function parseTweetArticle(
   const tweetText =
     article.querySelector('[data-testid="tweetText"]') ??
     article.querySelector('div[lang]');
-  const text = textOf(tweetText);
+  let content = tweetText;
+  if (tweetText?.querySelector('img[alt]')) {
+    content = tweetText.cloneNode(true) as Element;
+    for (const img of content.querySelectorAll('img[alt]')) {
+      img.replaceWith(img.getAttribute('alt') ?? '');
+    }
+    for (const br of content.querySelectorAll('br')) br.replaceWith('\n');
+  }
+  const text = textOf(content);
   const media = parseMedia(article);
   if (!text && media.length === 0) return null;
 
@@ -274,7 +282,9 @@ export function parseTweetsFromDocument(
 ): ArchiveItem[] {
   const items: ArchiveItem[] = [];
   const seen = new Set<string>();
-  for (const article of Array.from(root.querySelectorAll('article[data-testid="tweet"]'))) {
+  const timeline = root.querySelector('[data-testid="primaryColumn"]') ?? root;
+  for (const article of Array.from(timeline.querySelectorAll('article[data-testid="tweet"]'))) {
+    if (article.closest('aside, [role="dialog"], [data-testid="sidebarColumn"]')) continue;
     const item = parseTweetArticle(article, capturedAt);
     if (!item || seen.has(item.id)) continue;
     seen.add(item.id);

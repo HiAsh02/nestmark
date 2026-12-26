@@ -22,6 +22,7 @@ import { Logo } from '../components/Logo';
 import { Modal } from '../components/Modal';
 import {
   classifyBookmarks,
+  forgetAiSettings,
   loadAiSettings,
   saveAiSettings,
   type AiSettings,
@@ -34,6 +35,8 @@ import {
   getItems,
   importItems,
   updateItemFolder,
+  updateFolders,
+  watchLibrary,
 } from './db';
 import { downloadText, fileStamp, formatNumber } from './format';
 import { SearchClient } from './search-client';
@@ -69,6 +72,10 @@ export default function Workspace({ onNavigateHome }: WorkspaceProps) {
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const [folder, setFolder] = useState<string | null>(null);
   const [source, setSource] = useState<string | null>(null);
+  const [showImages, setShowImages] = useState(() => {
+    try { return localStorage.getItem('nestmark.remoteImages') === 'true'; }
+    catch { return false; }
+  });
   const [mediaOnly, setMediaOnly] = useState(false);
   const [sort, setSort] = useState<SortMode>('relevance');
   const [dataVersion, setDataVersion] = useState(0);
@@ -83,20 +90,22 @@ export default function Workspace({ onNavigateHome }: WorkspaceProps) {
   const [pendingImport, setPendingImport] = useState<PendingImport | null>(null);
   const [busy, setBusy] = useState<BusyState | null>(null);
   const [exportOpen, setExportOpen] = useState(false);
+  const [exportAll, setExportAll] = useState(false);
   const [exporting, setExporting] = useState(false);
   const [toast, setToast] = useState<{ id: number; message: string } | null>(null);
   const [dragActive, setDragActive] = useState(false);
 
   const [aiOpen, setAiOpen] = useState(false);
-  const [aiSettings, setAiSettings] = useState<AiSettings>(() => loadAiSettings());
+  const [aiSettings, setAiSettings] = useState<AiSettings>(() => ({ ...loadAiSettings(), apiKey: '' }));
   const [aiScope, setAiScope] = useState<'unsorted' | 'newest'>('unsorted');
   const [aiRunning, setAiRunning] = useState(false);
   const [aiError, setAiError] = useState<string | null>(null);
-  const [aiResult, setAiResult] = useState<{
-    filed: number;
-    folders: number;
-    details: Array<{ snippet: string; folder: string }>;
-  } | null>(null);
+  const [shareFolderNames, setShareFolderNames] = useState(false);
+  const [rememberKey, setRememberKey] = useState(false);
+  const aiRequest = useRef<AbortController | null>(null);
+  const [suggestions, setSuggestions] = useState<Array<{
+    id: string; expected: ArchiveItem; folder: string;
+  }>>([]);
 
   const clientRef = useRef<SearchClient | null>(null);
   const searchSeqRef = useRef(0);
@@ -196,6 +205,7 @@ export default function Workspace({ onNavigateHome }: WorkspaceProps) {
   // Run a fresh search whenever the query, filters or library version change.
   useEffect(() => {
     if (loading || error) return;
+    setExportOpen(false);
     const client = clientRef.current;
     if (!client) return;
 
@@ -231,12 +241,10 @@ export default function Workspace({ onNavigateHome }: WorkspaceProps) {
   // Drop a stale folder filter if that folder no longer exists in the library.
   useEffect(() => {
     if (!stats || folder === null) return;
-    if (!(folder in stats.folders)) setFolder(null);
+    if (!Object.hasOwn(stats.folders, folder)) setFolder(null);
   }, [stats, folder]);
 
-  useEffect(() => {
-    if (aiOpen) saveAiSettings(aiSettings);
-  }, [aiOpen, aiSettings]);
+  useEffect(() => () => aiRequest.current?.abort(), []);
 
   useEffect(() => {
     if (!exportOpen) return;
@@ -251,6 +259,8 @@ export default function Workspace({ onNavigateHome }: WorkspaceProps) {
 
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
+      if (document.querySelector('[aria-modal="true"]')) return;
+      if (event.key === 'Escape') setExportOpen(false);
       const target = event.target as HTMLElement | null;
       const typing =
         target !== null &&
@@ -338,6 +348,16 @@ export default function Workspace({ onNavigateHome }: WorkspaceProps) {
     }
   }, [clearItemCache]);
 
+  useEffect(() => watchLibrary(() => {
+    searchSeqRef.current += 1;
+    clearItemCache();
+    setResultIds([]);
+    setExportOpen(false);
+    setSuggestions([]);
+    aiRequest.current?.abort();
+    void refreshAfterLibraryChange().catch(() => setError('The library changed. Reload to refresh the search index.'));
+  }), [clearItemCache, refreshAfterLibraryChange]);
+
   const processFile = useCallback(
     async (file: File) => {
       if (file.size > 250 * 1024 * 1024) {
@@ -348,7 +368,7 @@ export default function Workspace({ onNavigateHome }: WorkspaceProps) {
         const text = await file.text();
         const { archive, warnings } = parseArchiveText(text);
         if (archive.items.length === 0) {
-          showToast('No valid bookmarks were found in that file.');
+          showToast(warnings[0] ?? 'No valid bookmarks were found in that file.');
           return;
         }
         setPendingImport({ archive, warnings, fileName: file.name });
@@ -367,18 +387,22 @@ export default function Workspace({ onNavigateHome }: WorkspaceProps) {
     async (archive: Archive, successLabel?: string) => {
       setPendingImport(null);
       setBusy({ label: 'Importing bookmarks…', processed: 0, total: archive.items.length });
+      let committed = false;
       try {
         const result = await importItems(archive.items, (processed, total) => {
           setBusy({ label: 'Importing bookmarks…', processed, total });
         });
+        committed = true;
+        if (archive.items.some(item => item.source !== 'demo')) setSource(null);
         setBusy({ label: 'Indexing bookmarks on this device…', processed: 0, total: 0 });
         await refreshAfterLibraryChange();
         showToast(
           successLabel ??
-            `Imported ${formatNumber(result.added)} new and updated ${formatNumber(result.updated)} bookmarks. ${formatNumber(result.total)} in your library.`,
+            `${formatNumber(result.added)} new · ${formatNumber(result.updated)} updated · ${formatNumber(result.unchanged)} unchanged. ${formatNumber(result.total)} in your library.`,
         );
       } catch (err) {
-        showToast(`Import failed: ${err instanceof Error ? err.message : String(err)}`);
+        if (committed) setError('Import saved. Reload to rebuild the search index.');
+        else showToast(`Import failed: ${err instanceof Error ? err.message : String(err)}`);
       } finally {
         setBusy(null);
       }
@@ -392,7 +416,7 @@ export default function Workspace({ onNavigateHome }: WorkspaceProps) {
 
   const handleClearLibrary = useCallback(async () => {
     const confirmed = window.confirm(
-      'Clear all bookmarks stored in this browser? This cannot be undone unless you exported a backup.',
+      'Clear this web workspace? Extension data and AI settings are separate. Export a backup first to keep these bookmarks.',
     );
     if (!confirmed) return;
     setBusy({ label: 'Clearing local library…', processed: 0, total: 0 });
@@ -440,6 +464,10 @@ export default function Workspace({ onNavigateHome }: WorkspaceProps) {
       const raw = window.prompt('New folder name');
       const name = raw?.trim();
       if (!name) return;
+      if (['unsorted', '__new__'].includes(name.toLowerCase())) {
+        showToast('That name is reserved. Choose another folder name.');
+        return;
+      }
       if (name.length > 80) {
         showToast('Folder names are limited to 80 characters.');
         return;
@@ -452,6 +480,7 @@ export default function Workspace({ onNavigateHome }: WorkspaceProps) {
   const handleRemove = useCallback(
     async (id: string) => {
       try {
+        if (!window.confirm('Remove this bookmark from the web workspace? The extension and X will keep their copies.')) return;
         await deleteItem(id);
         applyItems((next) => next.delete(id));
         const client = clientRef.current;
@@ -467,74 +496,83 @@ export default function Workspace({ onNavigateHome }: WorkspaceProps) {
     [applyItems, showToast],
   );
 
+  const closeAi = useCallback(() => {
+    aiRequest.current?.abort();
+    aiRequest.current = null;
+    setAiRunning(false);
+    setAiOpen(false);
+    setAiSettings(current => ({ ...current, apiKey: '' }));
+    setSuggestions([]);
+  }, []);
+
   const openAiModal = useCallback(() => {
+    const saved = loadAiSettings();
+    setAiSettings(saved);
+    setRememberKey(Boolean(saved.apiKey));
+    setShareFolderNames(false);
     setAiError(null);
-    setAiResult(null);
+    setSuggestions([]);
     setAiScope((stats?.folders.Unsorted ?? 0) > 0 ? 'unsorted' : 'newest');
     setAiOpen(true);
   }, [stats]);
 
-  const handleRunAi = useCallback(async () => {
+  const handleRunAi = async () => {
     if (aiRunning) return;
+    const request = new AbortController();
+    aiRequest.current = request;
+    const timer = window.setTimeout(() => request.abort(), 60_000);
     setAiError(null);
-    setAiResult(null);
     setAiRunning(true);
     try {
       const all = await getAllItems();
+      if (request.signal.aborted) return;
       const timeOf = (item: ArchiveItem) => Date.parse(item.createdAt ?? item.capturedAt) || 0;
-      const sorted = [...all].sort((a, b) => timeOf(b) - timeOf(a));
-      const pool = aiScope === 'unsorted' ? sorted.filter((item) => !item.folder) : sorted;
+      const sorted = all.sort((a, b) => timeOf(b) - timeOf(a));
+      const pool = aiScope === 'unsorted' ? sorted.filter(item => !item.folder) : sorted;
       const candidates = pool.slice(0, 30);
-      if (candidates.length === 0) {
-        setAiError('No bookmarks match that scope yet.');
-        return;
-      }
-
+      if (!candidates.length) throw new Error('No bookmarks match that scope yet.');
       const existingFolders = Object.keys(stats?.folders ?? {})
-        .filter((name) => name !== 'Unsorted')
+        .filter(name => name !== 'Unsorted')
         .sort((a, b) => a.localeCompare(b));
-      const assignments = await classifyBookmarks(candidates, existingFolders, aiSettings);
-      if (assignments.length === 0) {
-        setAiError('The model returned no usable folder assignments. Try again or try a different model.');
-        return;
-      }
-
-      const byId = new Map(candidates.map((item) => [item.id, item]));
-      const updated: ArchiveItem[] = [];
-      const details: Array<{ snippet: string; folder: string }> = [];
-      for (const assignment of assignments) {
-        const current = byId.get(assignment.id);
-        if (!current) continue;
-        const next = await updateItemFolder(assignment.id, assignment.folder);
-        if (!next) continue;
-        updated.push(next);
-        details.push({
-          snippet: (current.text || `Media post by @${current.author.handle}`).slice(0, 72),
-          folder: assignment.folder,
-        });
-      }
-
-      if (updated.length > 0) {
-        applyItems((next) => {
-          for (const item of updated) next.set(item.id, item);
-        });
-        const client = clientRef.current;
-        if (client) {
-          const nextStats = await client.upsert(updated);
-          setStats(nextStats);
-        }
-        setDataVersion((value) => value + 1);
-      }
-
-      const folderCount = new Set(details.map((detail) => detail.folder)).size;
-      setAiResult({ filed: updated.length, folders: folderCount, details });
-      showToast(`AI filed ${formatNumber(updated.length)} bookmarks into ${folderCount} folders.`);
+      saveAiSettings(aiSettings, rememberKey);
+      const assignments = await classifyBookmarks(
+        candidates, shareFolderNames ? existingFolders : [], aiSettings, request.signal,
+      );
+      if (request.signal.aborted) return;
+      const byId = new Map(candidates.map(item => [item.id, item]));
+      const changes = assignments.flatMap(({ id, folder }) => {
+        const expected = byId.get(id);
+        return expected && expected.folder !== folder ? [{ id, folder, expected }] : [];
+      });
+      if (!changes.length) throw new Error('The model suggested no folder changes.');
+      setSuggestions(changes);
     } catch (err) {
-      setAiError(err instanceof Error ? err.message : String(err));
+      if (aiRequest.current === request) {
+        setAiError(request.signal.aborted ? 'Request interrupted or timed out. Try again.' : String(err));
+      }
+    } finally {
+      window.clearTimeout(timer);
+      if (aiRequest.current === request) {
+        aiRequest.current = null;
+        setAiRunning(false);
+      }
+    }
+  };
+
+  const applySuggestions = async () => {
+    if (aiRunning) return;
+    setAiRunning(true);
+    try {
+      const updated = await updateFolders(suggestions);
+      closeAi();
+      await refreshAfterLibraryChange();
+      showToast(`Filed ${updated.length} bookmarks. ${suggestions.length - updated.length} changed elsewhere and were skipped.`);
+    } catch (err) {
+      showToast(`Could not finish organizing. Reload to check your library. ${String(err)}`);
     } finally {
       setAiRunning(false);
     }
-  }, [aiRunning, aiScope, aiSettings, stats, applyItems, showToast]);
+  };
 
   const cardFolderChange = useCallback(
     (id: string, nextFolder: string | null) => {
@@ -550,22 +588,36 @@ export default function Workspace({ onNavigateHome }: WorkspaceProps) {
     [handleRemove],
   );
 
+  const exportPending = loading || searching || Boolean(indexProgress || busy || error) || queryInput !== debouncedQuery;
+  const exportCount = exportAll ? stats?.total ?? 0 : resultTotal;
   const handleExport = useCallback(
     async (format: 'json' | 'markdown' | 'csv') => {
       setExportOpen(false);
-      if (exporting) return;
+      const client = clientRef.current;
+      if (!client || exporting || exportPending || !exportCount) return;
+      const epoch = cacheEpochRef.current;
+      const seq = searchSeqRef.current;
       setExporting(true);
       try {
-        const items = await getAllItems();
-        if (items.length === 0) {
-          showToast('Nothing to export yet.');
-          return;
+        let items: ArchiveItem[];
+        if (exportAll) {
+          items = await getAllItems();
+        } else {
+          // Request every match, including pages not mounted in the virtual feed.
+          const result = await client.search({
+            query: debouncedQuery, folder, source, mediaOnly, sort, offset: 0, limit: exportCount,
+          });
+          if (result.total !== exportCount) throw new Error('Results changed. Please try again.');
+          items = await getItems(result.ids);
+        }
+        if (items.length !== exportCount || epoch !== cacheEpochRef.current || seq !== searchSeqRef.current) {
+          throw new Error('Library changed. Check the selection and try again.');
         }
         const archive = createArchive(items, {
           source: 'import',
           generator: 'nestmark-web/0.1.0',
         });
-        const stamp = fileStamp();
+        const stamp = `${exportAll ? 'all' : 'results'}-${items.length}-${fileStamp()}`;
         if (format === 'json') {
           downloadText(`nestmark-archive-${stamp}.nestmark.json`, toJson(archive), 'application/json');
         } else if (format === 'markdown') {
@@ -580,7 +632,7 @@ export default function Workspace({ onNavigateHome }: WorkspaceProps) {
         setExporting(false);
       }
     },
-    [exporting, showToast],
+    [exporting, exportAll, exportCount, exportPending, debouncedQuery, folder, source, mediaOnly, sort, showToast],
   );
 
   const clearFilters = useCallback(() => {
@@ -705,25 +757,34 @@ export default function Workspace({ onNavigateHome }: WorkspaceProps) {
             <button
               className="ws-btn ws-btn--ghost"
               type="button"
-              aria-haspopup="menu"
               aria-expanded={exportOpen}
-              disabled={!stats?.total || exporting}
-              onClick={() => setExportOpen((value) => !value)}
+              disabled={!stats?.total || exporting || exportPending}
+              onClick={() => {
+                setExportAll(!debouncedQuery.trim() && !folder && !source && !mediaOnly);
+                setExportOpen(value => !value);
+              }}
             >
               <span>{exporting ? 'Exporting…' : 'Export'}</span>
               <span className="ws-caret" aria-hidden="true">▾</span>
             </button>
             {exportOpen && (
-              <div className="ws-menu__pop" role="menu">
-                <button type="button" role="menuitem" onClick={() => void handleExport('json')}>
+              <div className="ws-menu__pop" role="group" aria-label="Export bookmarks">
+                <label className="ws-export-scope">
+                  Export scope
+                  <select value={exportAll ? 'all' : 'results'} onChange={e => setExportAll(e.target.value === 'all')}>
+                    <option value="results">Current results ({formatNumber(resultTotal)})</option>
+                    <option value="all">All bookmarks ({formatNumber(stats?.total ?? 0)})</option>
+                  </select>
+                </label>
+                <button type="button" disabled={!exportCount || exportPending} onClick={() => void handleExport('json')}>
                   <strong>JSON archive</strong>
                   <span>Full fidelity · re-importable</span>
                 </button>
-                <button type="button" role="menuitem" onClick={() => void handleExport('markdown')}>
+                <button type="button" disabled={!exportCount || exportPending} onClick={() => void handleExport('markdown')}>
                   <strong>Markdown</strong>
                   <span>One file · Obsidian-friendly</span>
                 </button>
-                <button type="button" role="menuitem" onClick={() => void handleExport('csv')}>
+                <button type="button" disabled={!exportCount || exportPending} onClick={() => void handleExport('csv')}>
                   <strong>CSV</strong>
                   <span>Spreadsheet columns</span>
                 </button>
@@ -832,16 +893,33 @@ export default function Workspace({ onNavigateHome }: WorkspaceProps) {
               <path d="m9 12 2 2 4-4" />
             </svg>
             <div>
-              <strong>100% local</strong>
-              <span>Stored in this browser. Nothing is uploaded.</span>
+              <strong>Browser storage</strong>
+              <span>Remote images are optional. AI sends selected text to your provider.</span>
             </div>
           </div>
 
+          <label className="ws-images">
+            <input type="checkbox" checked={showImages} onChange={event => {
+              const enabled = event.target.checked;
+              setShowImages(enabled);
+              try { localStorage.setItem('nestmark.remoteImages', String(enabled)); }
+              catch { /* Keep the current preference for this tab. */ }
+            }} /> Load remote images
+          </label>
           {stats && stats.total > 0 && (
             <button type="button" className="ws-clear" onClick={() => void handleClearLibrary()}>
-              Clear local library
+              Clear web workspace
             </button>
           )}
+          <button type="button" className="ws-clear" onClick={() => {
+            try {
+              forgetAiSettings();
+              closeAi();
+              showToast('Saved AI settings and key removed.');
+            } catch { showToast('Could not remove saved settings. Check browser permissions.'); }
+          }}>
+            Forget AI settings &amp; key
+          </button>
         </aside>
 
         <main className="ws-main">
@@ -925,6 +1003,9 @@ export default function Workspace({ onNavigateHome }: WorkspaceProps) {
             </div>
           ) : (
             <>
+              {Boolean(stats?.sources.demo) && (
+                <p className="ws-sample">Sample library · Importing your own bookmarks replaces the built-in samples.</p>
+              )}
               <div className="ws-toolbar">
                 <div className="ws-toolbar__left">
                   <span className="ws-result-count">
@@ -1009,6 +1090,7 @@ export default function Workspace({ onNavigateHome }: WorkspaceProps) {
                   onLoadMore={loadMore}
                   onFolderChange={cardFolderChange}
                   onRequestNewFolder={handleRequestNewFolder}
+                  showImages={showImages}
                   onRemove={cardRemove}
                 />
               )}
@@ -1062,7 +1144,7 @@ export default function Workspace({ onNavigateHome }: WorkspaceProps) {
           </div>
           <p className="import-note">
             Bookmarks already in your library are merged. Existing folders and tags are kept.
-            Nothing is uploaded to a server.
+            Built-in samples are excluded when importing real bookmarks. Remote previews may load after import.
           </p>
           {pendingImport.warnings.length > 0 && (
             <details className="import-warnings">
@@ -1082,73 +1164,32 @@ export default function Workspace({ onNavigateHome }: WorkspaceProps) {
 
       {aiOpen && (
         <Modal
-          title={aiResult ? 'AI organization complete' : 'Organize with AI'}
-          subtitle={aiResult ? undefined : 'Bring your own key · OpenAI-compatible endpoint'}
-          onClose={() => {
-            if (!aiRunning) setAiOpen(false);
-          }}
+          title={suggestions.length ? 'Review folder changes' : 'Organize with AI'}
+          subtitle={suggestions.length ? 'Only the listed changes will be applied.' : 'Bring your own key · OpenAI-compatible endpoint'}
+          onClose={closeAi}
           footer={
-            aiResult ? (
-              <button type="button" className="ws-btn ws-btn--primary" onClick={() => setAiOpen(false)}>
-                Done
+            <>
+              <button type="button" className="ws-btn" onClick={closeAi}>Cancel</button>
+              <button
+                type="button"
+                className="ws-btn ws-btn--primary"
+                disabled={aiRunning || !aiSettings.apiKey.trim() || !aiSettings.model.trim() || !aiSettings.baseUrl.trim()}
+                onClick={() => suggestions.length ? void applySuggestions() : void handleRunAi()}
+              >
+                {suggestions.length ? `Apply ${suggestions.length} changes` : aiRunning ? 'Asking your provider…' : 'Suggest folders'}
               </button>
-            ) : (
-              <>
-                <button
-                  type="button"
-                  className="ws-btn"
-                  disabled={aiRunning}
-                  onClick={() => setAiOpen(false)}
-                >
-                  Cancel
-                </button>
-                <button
-                  type="button"
-                  className="ws-btn ws-btn--primary"
-                  disabled={
-                    aiRunning ||
-                    !aiSettings.apiKey.trim() ||
-                    !aiSettings.model.trim() ||
-                    !aiSettings.baseUrl.trim()
-                  }
-                  onClick={() => void handleRunAi()}
-                >
-                  {aiRunning ? 'Asking your provider…' : 'Suggest & apply folders'}
-                </button>
-              </>
-            )
+            </>
           }
         >
-          {aiResult ? (
-            <div className="ai-result">
-              <div className="ai-result__stats">
-                <div>
-                  <strong>{formatNumber(aiResult.filed)}</strong>
-                  <span>bookmarks filed</span>
-                </div>
-                <div>
-                  <strong>{formatNumber(aiResult.folders)}</strong>
-                  <span>folders used</span>
-                </div>
-              </div>
-              <ul className="ai-result__list">
-                {aiResult.details.slice(0, 10).map((detail, index) => (
-                  <li key={`${index}-${detail.folder}`}>
-                    <span>{detail.snippet}</span>
-                    <strong>{detail.folder}</strong>
-                  </li>
-                ))}
-              </ul>
-              {aiResult.details.length > 10 && (
-                <p className="ai-hint">
-                  …and {formatNumber(aiResult.details.length - 10)} more updated in your library.
-                </p>
-              )}
-              <p className="ai-hint">
-                Folders were updated in your local library and search index. Review them in the
-                sidebar, or change any card with its folder menu.
-              </p>
-            </div>
+          {suggestions.length ? (
+            <ul className="ai-result__list">
+              {suggestions.map(({ id, expected, folder }) => (
+                <li key={id}>
+                  <span>{(expected.text || `Media post by @${expected.author.handle}`).slice(0, 96)}</span>
+                  <strong>{expected.folder ?? 'Unsorted'} → {folder}</strong>
+                </li>
+              ))}
+            </ul>
           ) : (
             <div className="ai-form">
               <p className="ai-intro">
@@ -1160,9 +1201,10 @@ export default function Workspace({ onNavigateHome }: WorkspaceProps) {
                 <label className="ai-field">
                   <span>API base URL</span>
                   <input
+                    disabled={aiRunning}
                     value={aiSettings.baseUrl}
                     onChange={(event) =>
-                      setAiSettings({ ...aiSettings, baseUrl: event.target.value })
+                      setAiSettings({ ...aiSettings, baseUrl: event.target.value, apiKey: '' })
                     }
                     placeholder="https://api.openai.com/v1"
                     spellCheck={false}
@@ -1172,6 +1214,7 @@ export default function Workspace({ onNavigateHome }: WorkspaceProps) {
                 <label className="ai-field">
                   <span>Model</span>
                   <input
+                    disabled={aiRunning}
                     value={aiSettings.model}
                     onChange={(event) =>
                       setAiSettings({ ...aiSettings, model: event.target.value })
@@ -1185,6 +1228,7 @@ export default function Workspace({ onNavigateHome }: WorkspaceProps) {
               <label className="ai-field">
                 <span>API key</span>
                 <input
+                  disabled={aiRunning}
                   type="password"
                   value={aiSettings.apiKey}
                   onChange={(event) =>
@@ -1195,14 +1239,17 @@ export default function Workspace({ onNavigateHome }: WorkspaceProps) {
                   autoComplete="off"
                 />
               </label>
+              <label>
+                <input type="checkbox" checked={rememberKey} disabled={aiRunning}
+                  onChange={event => setRememberKey(event.target.checked)} /> Remember key on this browser
+              </label>
               <p className="ai-hint">
-                The key is stored only in this browser’s localStorage and is never sent to
-                Nestmark. Clear the field to remove it. The endpoint must allow browser (CORS)
-                requests.
+                Saved keys use localStorage. Starting a request saves the model and endpoint.
+                Uncheck to remove a saved key on the next request, or use Forget AI settings.
               </p>
 
               <fieldset className="ai-scope">
-                <legend>What should be organized?</legend>
+                <legend>Choose up to 30 posts from the whole library</legend>
                 <label className={aiScope === 'unsorted' ? 'is-checked' : ''}>
                   <input
                     type="radio"
@@ -1227,16 +1274,20 @@ export default function Workspace({ onNavigateHome }: WorkspaceProps) {
                     onChange={() => setAiScope('newest')}
                   />
                   <span>
-                    <strong>Newest bookmarks</strong>
-                    <small>Up to 30 most recent bookmarks; existing folders may change</small>
+                    <strong>Newest by publication date</strong>
+                    <small>{formatNumber(Math.min(stats?.total ?? 0, 30))} posts · existing folders may change</small>
                   </span>
                 </label>
               </fieldset>
 
+              <label>
+                <input type="checkbox" checked={shareFolderNames} disabled={aiRunning}
+                  onChange={event => setShareFolderNames(event.target.checked)} /> Include up to 40 library folder names
+              </label>
               <p className="ai-hint">
-                Only bookmark ids, authors, up to 700 characters of text and current folder names
-                are sent. Suggested folders are applied automatically and can be changed
-                afterwards.
+                These scopes use the whole library, ignoring search filters. Your provider receives
+                post IDs, handles, up to 700 characters per post and their current folders.
+                Review suggestions before applying them.
               </p>
               {aiError && (
                 <div className="ai-error" role="alert">

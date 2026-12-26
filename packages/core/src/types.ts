@@ -57,6 +57,8 @@ export interface ArchiveItem {
   media: MediaItem[];
   metrics?: Metrics;
   folder?: string;
+  /** An intentional move to Unsorted takes precedence over imported folders. */
+  folderCleared?: boolean;
   tags?: string[];
   source: ArchiveSource;
 }

@@ -103,7 +103,7 @@ function invalidateDerived(): void {
 }
 
 function computeStats(): LibraryStats {
-  const folders: Record<string, number> = {};
+  const folders: Record<string, number> = Object.create(null);
   const sources: Record<string, number> = {};
   const authors = new Set<string>();
   let withMedia = 0;
@@ -263,13 +263,22 @@ async function handle(request: WorkerRequest): Promise<void> {
   }
 }
 
+// Rebuild yields between batches. Queue later messages until its index is complete.
+let pending: Promise<void> | undefined;
 ctx.onmessage = (event: MessageEvent<WorkerRequest>) => {
   const request = event.data;
-  void handle(request).catch((error: unknown) => {
+  const task = pending ? pending.then(() => handle(request)) : handle(request);
+  const settled = task.catch((error: unknown) => {
     post({
       type: 'error',
       requestId: request.requestId,
       message: error instanceof Error ? error.message : String(error),
     });
   });
+  if (pending || request.type === 'rebuild') {
+    pending = settled;
+    void settled.then(() => {
+      if (pending === settled) pending = undefined;
+    });
+  }
 };

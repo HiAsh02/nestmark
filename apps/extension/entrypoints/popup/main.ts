@@ -6,8 +6,9 @@ import {
   type SyncProgress,
   type SyncStatus,
 } from '@nestmark/core';
-import { clearItems, getAllItems, getMeta } from '../../lib/db';
+import { getAllItems, getMeta } from '../../lib/db';
 import type {
+  SimpleAck,
   StartSyncResponse,
   StatusResponse,
   StopSyncResponse,
@@ -138,8 +139,8 @@ function render(status: SyncProgress | null): void {
 
   const empty = total <= 0;
   ui.exportButton.disabled = busy || empty;
-  ui.clearButton.disabled = busy || empty;
-  if (empty && clearArmed) disarmClear();
+  ui.clearButton.disabled = busy || active;
+  if (active && clearArmed) disarmClear();
   if (!clearArmed) {
     ui.clearLabel.textContent = 'Clear local library';
     ui.clearButton.dataset.armed = 'false';
@@ -232,12 +233,12 @@ async function handleExport(): Promise<void> {
 }
 
 async function handleClearClick(): Promise<void> {
-  if (busy || !currentStatus?.archivedTotal) return;
+  if (busy || currentStatus?.status === 'running' || currentStatus?.status === 'stopping') return;
 
   if (!clearArmed) {
     clearArmed = true;
     ui.clearButton.dataset.armed = 'true';
-    ui.clearLabel.textContent = 'Click again to clear everything';
+    ui.clearLabel.textContent = 'Click again to clear extension data';
     clearTimer = window.setTimeout(() => disarmClear(), 4500);
     return;
   }
@@ -246,8 +247,9 @@ async function handleClearClick(): Promise<void> {
   busy = true;
   render(currentStatus);
   try {
-    await clearItems();
-    showToast('Local library cleared.');
+    const response = await request<SimpleAck>({ type: 'CLEAR_LIBRARY' });
+    if (!response?.ok) throw new Error(response?.error ?? 'Could not clear the library.');
+    showToast('Extension library and media cache cleared.');
   } catch (error) {
     showToast(error instanceof Error ? error.message : 'Could not clear the library.');
   } finally {

@@ -40,14 +40,18 @@ export function loadAiSettings(): AiSettings {
   }
 }
 
-export function saveAiSettings(settings: AiSettings): void {
+export function forgetAiSettings(): void {
+  localStorage.removeItem(STORAGE_KEY);
+}
+
+export function saveAiSettings(settings: AiSettings, rememberKey = false): void {
   try {
     localStorage.setItem(
       STORAGE_KEY,
       JSON.stringify({
         baseUrl: settings.baseUrl.trim() || DEFAULT_AI_SETTINGS.baseUrl,
         model: settings.model.trim() || DEFAULT_AI_SETTINGS.model,
-        apiKey: settings.apiKey.trim(),
+        apiKey: rememberKey ? settings.apiKey.trim() : '',
       }),
     );
   } catch {
@@ -112,7 +116,7 @@ export function parseAiAssignments(
 
     const rawFolder = typeof record.folder === 'string' ? record.folder : '';
     const cleaned = rawFolder.replace(/\s+/g, ' ').trim().slice(0, 80);
-    if (!cleaned || cleaned.toLowerCase() === 'unsorted') continue;
+    if (!cleaned || ['unsorted', '__new__'].includes(cleaned.toLowerCase())) continue;
 
     const folder = canonical.get(cleaned.toLowerCase()) ?? cleaned;
     seen.add(id);

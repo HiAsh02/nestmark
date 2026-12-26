@@ -5,7 +5,7 @@ import { parseTweetsFromDocument } from '../lib/x-parser';
 import { mergeCapturedMedia } from '../lib/x-media';
 import type {
   BatchAck,
-  ContentEvent,
+  SyncPayload,
   MediaCaptureEvent,
   RuntimeMessage,
   SimpleAck,
@@ -38,21 +38,26 @@ export default defineContentScript({
     let capturedCount = 0;
     let scrolls = 0;
     let lastTotal: number | null = null;
-    const seen = new Set<string>();
+    let runId = '';
+    const seen = new Map<string, { textLength: number; media: string }>();
     const capturedMedia = new Map<string, MediaItem[]>();
 
     function handlePageCapture(rawData: unknown): void {
+      if (!isBookmarksPage() && !/^\/[^/]+\/status\/\d+/.test(location.pathname)) return;
       if (!rawData || typeof rawData !== 'object') return;
       const data = rawData as { source?: unknown; type?: unknown; media?: unknown };
       if (data.source !== CAPTURE_SOURCE || data.type !== 'MEDIA_CAPTURE') return;
       if (!data.media || typeof data.media !== 'object') return;
 
       const incoming: Record<string, MediaItem[]> = {};
-      for (const [tweetId, media] of Object.entries(data.media as Record<string, unknown>)) {
+      const entries = Object.entries(data.media as Record<string, unknown>);
+      for (const [tweetId, media] of entries.slice(0, 500)) {
         if (!/^\d+$/.test(tweetId) || !Array.isArray(media)) continue;
-        capturedMedia.set(tweetId, media as MediaItem[]);
-        incoming[tweetId] = media as MediaItem[];
-        if (Object.keys(incoming).length >= 500) break;
+        const merged = mergeCapturedMedia(capturedMedia.get(tweetId) ?? [], media as MediaItem[]);
+        capturedMedia.delete(tweetId);
+        capturedMedia.set(tweetId, merged);
+        if (capturedMedia.size > 500) capturedMedia.delete(capturedMedia.keys().next().value!);
+        incoming[tweetId] = merged;
       }
 
       if (Object.keys(incoming).length > 0) {
@@ -72,9 +77,13 @@ export default defineContentScript({
       return /^\/i\/bookmarks\/?$/.test(window.location.pathname);
     }
 
-    async function safeSend(event: ContentEvent): Promise<void> {
+    function checkPage(): void {
+      if (!isBookmarksPage()) throw new Error('You left Bookmarks. Scan interrupted. Saved items were kept.');
+    }
+
+    async function safeSend(event: SyncPayload): Promise<void> {
       try {
-        await browser.runtime.sendMessage(event);
+        await browser.runtime.sendMessage({ ...event, runId });
       } catch {
         // The background worker may be restarting; the next event will wake it.
       }
@@ -93,6 +102,7 @@ export default defineContentScript({
       const deadline = Date.now() + timeoutMs;
       while (Date.now() < deadline) {
         if (stopRequested) return false;
+        checkPage();
         if (document.querySelector(TWEET_SELECTOR)) return true;
         await sleep(350);
       }
@@ -100,21 +110,27 @@ export default defineContentScript({
     }
 
     function captureVisible(): ArchiveItem[] {
-      const capturedAt = new Date().toISOString();
+      checkPage();
       const fresh: ArchiveItem[] = [];
-      for (const item of parseTweetsFromDocument(document, capturedAt)) {
-        if (seen.has(item.id)) continue;
-        seen.add(item.id);
-        const captured = capturedMedia.get(item.id);
-        fresh.push(captured ? { ...item, media: mergeCapturedMedia(item.media, captured) } : item);
+      for (const item of parseTweetsFromDocument(document)) {
+        const media = mergeCapturedMedia(item.media, capturedMedia.get(item.id));
+        const prior = seen.get(item.id);
+        if (prior && prior.textLength >= item.text.length && prior.media === JSON.stringify(media)) {
+          continue;
+        }
+        // A virtualized row might render less text while a new attachment loads.
+        // An empty incoming text retains the saved body during the merge.
+        const text = prior && prior.textLength > item.text.length ? '' : item.text;
+        fresh.push({ ...item, media, text });
       }
-      capturedCount = seen.size;
       return fresh;
     }
 
     async function sendBatch(items: ArchiveItem[]): Promise<void> {
+      checkPage();
       const response = (await browser.runtime.sendMessage({
         type: 'SYNC_BATCH',
+        runId,
         items,
       })) as BatchAck | undefined;
       if (!response || !response.ok) {
@@ -124,6 +140,13 @@ export default defineContentScript({
             : 'Could not save the captured bookmarks locally.',
         );
       }
+      for (const item of items) {
+        seen.set(item.id, {
+          textLength: Math.max(item.text.length, seen.get(item.id)?.textLength ?? 0),
+          media: JSON.stringify(item.media),
+        });
+      }
+      capturedCount = seen.size;
       lastTotal = response.total;
     }
 
@@ -191,6 +214,13 @@ export default defineContentScript({
           throw new Error('Open x.com/i/bookmarks in this tab, then click Sync again.');
         }
 
+        const target = findScrollTarget();
+        if (target.element?.scrollTop || window.scrollY) {
+          if (target.element) target.element.scrollTop = 0;
+          window.scrollTo(0, 0);
+          await sleep(600);
+          checkPage();
+        }
         await emitProgress('Looking for bookmarks on this page…');
         const ready = await waitForFirstTweet(15_000);
         if (stopRequested) {
@@ -210,6 +240,7 @@ export default defineContentScript({
         let stuckScrolls = 0;
 
         while (!stopRequested && Date.now() - startedAt < MAX_SYNC_MS) {
+          checkPage();
           const moved = scrollOnce(findScrollTarget());
           scrolls += 1;
           stuckScrolls = moved ? 0 : stuckScrolls + 1;
@@ -238,12 +269,15 @@ export default defineContentScript({
           return;
         }
 
+        checkPage();
+        if (!capturedCount) throw new Error('Post elements were found, but none could be parsed. Check the page and retry.');
+        if (Date.now() - startedAt >= MAX_SYNC_MS) throw new Error('Scan timed out. Only a partial archive was saved.');
         const libraryNote = lastTotal !== null ? ` ${lastTotal} total in your local library.` : '';
         await safeSend({
           type: 'SYNC_COMPLETE',
           captured: capturedCount,
           scrolls,
-          message: `Synced ${capturedCount} bookmarks from this run.${libraryNote}`,
+          message: `No new rows appeared. Scanned ${capturedCount} bookmarks. Full coverage is unverified.${libraryNote}`,
         });
       } catch (error) {
         await safeSend({
@@ -267,12 +301,13 @@ export default defineContentScript({
           sendResponse({ ok: false, error: 'A sync is already running in this tab.' } satisfies SimpleAck);
           return false;
         }
+        runId = message.runId;
         void runSync();
         sendResponse({ ok: true } satisfies SimpleAck);
         return false;
       }
 
-      if (message.type === 'CONTENT_STOP_SYNC') {
+      if (message.type === 'CONTENT_STOP_SYNC' && message.runId === runId) {
         stopRequested = true;
         sendResponse({ ok: true } satisfies SimpleAck);
         return false;

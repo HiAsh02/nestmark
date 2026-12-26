@@ -154,12 +154,12 @@ img {
 }
 
 .btn--orange {
-  background: var(--orange);
+  background: #b74618;
   color: #fffaf2;
 }
 
 .btn--orange:hover {
-  background: #c95022;
+  background: #9e3913;
 }
 
 .btn--outline {

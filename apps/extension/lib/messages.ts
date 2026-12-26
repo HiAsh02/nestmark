@@ -21,7 +21,7 @@ export interface MediaDownloadFile {
 }
 
 export type MediaDownloadResponse =
-  | { ok: true; tweetId: string; files: MediaDownloadFile[] }
+  | { ok: true; tweetId: string; files: MediaDownloadFile[]; warnings?: string[] }
   | { ok: false; tweetId: string; error: string; needsCapture?: boolean };
 
 export interface MediaCacheUpdatedEvent {
@@ -30,6 +30,7 @@ export interface MediaCacheUpdatedEvent {
 }
 
 export type BackgroundRequest =
+  | { type: 'CLEAR_LIBRARY' }
   | { type: 'SYNC_START' }
   | { type: 'SYNC_STOP' }
   | { type: 'SYNC_STATUS' }
@@ -37,15 +38,17 @@ export type BackgroundRequest =
   | MediaDownloadRequest;
 
 export type ContentCommand =
-  | { type: 'CONTENT_START_SYNC' }
-  | { type: 'CONTENT_STOP_SYNC' };
+  | { type: 'CONTENT_START_SYNC'; runId: string }
+  | { type: 'CONTENT_STOP_SYNC'; runId: string };
 
-export type ContentEvent =
+export type SyncPayload =
   | { type: 'SYNC_BATCH'; items: ArchiveItem[] }
   | { type: 'SYNC_PROGRESS'; captured: number; scrolls: number; message: string }
   | { type: 'SYNC_COMPLETE'; captured: number; scrolls: number; message?: string }
   | { type: 'SYNC_STOPPED'; captured: number; scrolls: number }
   | { type: 'SYNC_ERROR'; error: string; captured: number; scrolls: number };
+
+export type ContentEvent = SyncPayload & { runId: string };
 
 export type RuntimeMessage =
   | BackgroundRequest

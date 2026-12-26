@@ -64,7 +64,7 @@ const FEATURES: Feature[] = [
   },
   {
     title: 'Private by architecture',
-    body: 'No accounts, no backend, no analytics. Your library lives in your browser’s IndexedDB; nothing leaves the device unless you choose to export it.',
+    body: 'Your archive and search index stay in your browser. Remote images and AI organization are optional and connect to other services.',
     tone: 'green',
     icon: (
       <svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" strokeWidth="1.9" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
@@ -99,7 +99,7 @@ const COMPARE_ROWS: Array<[string, string, string, string]> = [
 const FAQS: Array<[string, string]> = [
   [
     'Is my bookmark data uploaded anywhere?',
-    'No. The extension stores captured bookmarks in your browser’s extension storage and IndexedDB. The workspace stores imported archives in IndexedDB for this site. Neither sends bookmark content to a server.',
+    'Nestmark has no archive server. The extension and website use separate browser databases. Downloads contact X. Remote images contact image hosts if enabled. AI sends selected text, IDs, handles and folder names to your chosen provider.',
   ],
   [
     'Does this use the official X API?',
@@ -123,7 +123,7 @@ const FAQS: Array<[string, string]> = [
   ],
   [
     'How do I delete my data?',
-    'Use “Clear local library” in the workspace to wipe the site’s IndexedDB, and remove the extension to clear its storage. Export a backup first if you want to keep anything.',
+    'Export a backup first. Use “Clear web workspace” on the website and “Clear local library” in the extension to erase each copy separately. “Forget AI settings & key” removes saved AI credentials. Files you downloaded stay on disk.',
   ],
 ];
 
@@ -256,8 +256,8 @@ export default function Landing({ onOpenWorkspace }: LandingProps) {
               Stored on-device
             </div>
             <div className="hv-float hv-float--bottom">
-              <strong>4 formats</strong>
-              <span>JSON · MD · CSV · X</span>
+              <strong>3 formats</strong>
+              <span>JSON · MD · CSV</span>
             </div>
           </div>
         </div>
@@ -267,7 +267,7 @@ export default function Landing({ onOpenWorkspace }: LandingProps) {
         <div className="trust-strip__inner">
           <div>
             <strong>0</strong>
-            <span>servers in the loop</span>
+            <span>Nestmark archive servers</span>
           </div>
           <div>
             <strong>100%</strong>
@@ -491,8 +491,9 @@ export default function Landing({ onOpenWorkspace }: LandingProps) {
               <span className="install-tag">01 · Browser extension</span>
               <h3>Chrome and Edge first</h3>
               <p>
-                Manifest V3, minimal permissions: only <code>storage</code> and access to{' '}
-                <code>x.com</code>. The capture runs only when you press Sync.
+                Uses storage, unlimitedStorage, downloads and access to x.com, pbs.twimg.com,
+                video.twimg.com and cdn.syndication.twimg.com. Sync scans bookmarks on request.
+                Opening Bookmarks or posts may also refresh saved media links.
               </p>
               <pre className="code-block">
                 <code>{INSTALL_COMMANDS}</code>
@@ -518,7 +519,7 @@ export default function Landing({ onOpenWorkspace }: LandingProps) {
                 <a className="btn btn--outline btn--small" href={GITHUB_URL} target="_blank" rel="noopener noreferrer">
                   View source on GitHub
                 </a>
-                <span>Chrome Web Store listing planned · Firefox build on the roadmap</span>
+                <span>Chrome Web Store listing planned · Firefox build experimental</span>
               </div>
             </article>
 

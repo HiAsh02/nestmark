@@ -1,7 +1,4 @@
-import {
-  mergeItems,
-  type ArchiveItem,
-} from '@nestmark/core';
+import { createDemoArchive, mergeItems, type ArchiveItem } from '@nestmark/core';
 import { openDB, type DBSchema, type IDBPDatabase } from 'idb';
 
 interface LibraryDB extends DBSchema {
@@ -19,6 +16,26 @@ interface LibraryDB extends DBSchema {
 const DB_NAME = 'nestmark-web';
 const DB_VERSION = 1;
 const IMPORT_BATCH_SIZE = 400;
+const sampleIds = new Set(createDemoArchive().items.map((item) => item.id));
+const isSample = (item: ArchiveItem) => item.source === 'demo' && sampleIds.has(item.id);
+
+// Only signal a change, without including bookmark data in the notification.
+const CHANGE_KEY = 'nestmark.library.revision';
+function notifyChange(): void {
+  try {
+    localStorage.setItem(CHANGE_KEY, `${Date.now()}-${Math.random()}`);
+  } catch {
+    // Storage events may be unavailable in private browsing.
+  }
+}
+
+export function watchLibrary(onChange: () => void): () => void {
+  const storage = (event: StorageEvent) => {
+    if (event.key === CHANGE_KEY || event.key === null) onChange();
+  };
+  window.addEventListener('storage', storage);
+  return () => window.removeEventListener('storage', storage);
+}
 
 let dbPromise: Promise<IDBPDatabase<LibraryDB>> | null = null;
 
@@ -59,64 +76,115 @@ export async function countItems(): Promise<number> {
 export interface ImportResult {
   added: number;
   updated: number;
+  unchanged: number;
   total: number;
 }
 
-/**
- * Merges items into the local library in batches. Re-importing the same archive
- * preserves folders and tags that were added locally.
- */
+// Progress is provisional. All batches and the removal of built-in samples
+// commit together, so a failure never exposes half an import to other tabs.
 export async function importItems(
   incoming: ArchiveItem[],
   onProgress?: (processed: number, total: number) => void,
 ): Promise<ImportResult> {
   const db = await openLibraryDb();
-  const totalIncoming = incoming.length;
+  const real = incoming.filter((item) => !isSample(item));
+  const records = real.length ? real : incoming;
+  const tx = db.transaction('items', 'readwrite');
   let added = 0;
   let updated = 0;
-
-  for (let start = 0; start < totalIncoming; start += IMPORT_BATCH_SIZE) {
-    const batch = incoming.slice(start, start + IMPORT_BATCH_SIZE);
-    const tx = db.transaction('items', 'readwrite');
-    for (const item of batch) {
+  let removed = 0;
+  try {
+    const demoKeys = await tx.store.index('by-source').getAllKeys('demo');
+    const samples = demoKeys.filter((key) => sampleIds.has(key));
+    if (real.length) {
+      for (const key of samples) await tx.store.delete(key);
+      removed = samples.length;
+    } else if (records.length && (await tx.store.count()) > samples.length) {
+      throw new Error('Sample bookmarks can only be loaded into an empty workspace.');
+    }
+    for (let i = 0; i < records.length; i += 1) {
+      const item = records[i]!;
       const existing = await tx.store.get(item.id);
       if (existing) {
-        const merged = mergeItems([existing], [item]).items[0];
-        if (merged) await tx.store.put(merged);
-        updated += 1;
+        const result = mergeItems([existing], [item]);
+        if (result.updated && result.items[0]) await tx.store.put(result.items[0]);
+        updated += result.updated;
       } else {
         await tx.store.put(item);
         added += 1;
       }
+      if ((i + 1) % IMPORT_BATCH_SIZE === 0 || i + 1 === records.length) {
+        onProgress?.(i + 1, records.length);
+      }
     }
+    const total = await tx.store.count();
     await tx.done;
-    onProgress?.(Math.min(totalIncoming, start + batch.length), totalIncoming);
+    if (added || updated || removed) notifyChange();
+    return { added, updated, unchanged: records.length - added - updated, total };
+  } catch (error) {
+    try {
+      tx.abort();
+    } catch {
+      /* The database may already have aborted. */
+    }
+    await tx.done.catch(() => undefined);
+    throw error;
   }
+}
 
-  return { added, updated, total: await db.count('items') };
+interface FolderChange {
+  id: string;
+  folder: string | null;
+  expected?: ArchiveItem;
+}
+
+// Check reviewed assignments against the current rows in the write transaction.
+export async function updateFolders(changes: FolderChange[]): Promise<ArchiveItem[]> {
+  const db = await openLibraryDb();
+  const tx = db.transaction('items', 'readwrite');
+  const rows: ArchiveItem[] = [];
+  for (const { id, folder, expected } of changes) {
+    const existing = await tx.store.get(id);
+    if (
+      !existing ||
+      (expected &&
+        (existing.folder !== expected.folder ||
+          existing.folderCleared !== expected.folderCleared ||
+          existing.text !== expected.text))
+    )
+      continue;
+    const cleanFolder = folder?.trim();
+    if (cleanFolder) {
+      existing.folder = cleanFolder.slice(0, 80);
+      delete existing.folderCleared;
+    } else {
+      delete existing.folder;
+      existing.folderCleared = true;
+    }
+    await tx.store.put(existing);
+    rows.push(existing);
+  }
+  await tx.done;
+  if (rows.length) notifyChange();
+  return rows;
 }
 
 export async function updateItemFolder(
   id: string,
   folder: string | null,
 ): Promise<ArchiveItem | null> {
-  const db = await openLibraryDb();
-  const existing = await db.get('items', id);
-  if (!existing) return null;
-  const updated: ArchiveItem = { ...existing };
-  const cleanFolder = folder?.trim();
-  if (cleanFolder) updated.folder = cleanFolder.slice(0, 80);
-  else delete updated.folder;
-  await db.put('items', updated);
-  return updated;
+  const rows = await updateFolders([{ id, folder }]);
+  return rows[0] ?? null;
 }
 
 export async function deleteItem(id: string): Promise<void> {
   const db = await openLibraryDb();
   await db.delete('items', id);
+  notifyChange();
 }
 
 export async function clearLibrary(): Promise<void> {
   const db = await openLibraryDb();
   await db.clear('items');
+  notifyChange();
 }

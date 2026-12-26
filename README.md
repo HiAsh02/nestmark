@@ -6,7 +6,7 @@ No account. No backend. No telemetry. No subscription. MIT licensed.
 
 **Live website:** https://hiash02.github.io/nestmark/ · **Workspace:** https://hiash02.github.io/nestmark/app
 
-中文简介：Nestmark 是一个开源、本地优先的 X（Twitter）书签归档工具，由「浏览器扩展 + 纯静态网页工作台」组成。扩展负责从已登录的 X 书签页抓取书签并捕获视频、GIF、原图等媒体地址，内置 Media library 可直接把最佳画质 MP4 / GIF（以 MP4 循环格式保存）/ 原图交给浏览器下载；网站在浏览器本地完成导入、全文搜索、文件夹整理、BYOK AI 分类和 JSON / Markdown / CSV 导出。数据不上传服务器。
+中文简介：Nestmark 是一个开源、本地优先的 X（Twitter）书签归档工具，由「浏览器扩展 + 纯静态网页工作台」组成。扩展负责从已登录的 X 书签页抓取书签并捕获视频、GIF、原图等媒体地址，内置 Media library 可直接把最佳画质 MP4 / GIF（以 MP4 循环格式保存）/ 原图交给浏览器下载；网站在浏览器本地完成导入、全文搜索、文件夹整理、BYOK AI 分类和 JSON / Markdown / CSV 导出。归档和搜索在本地完成。媒体请求会访问 X，开启远程图片会访问图片来源，使用 AI 会将所选书签内容和文件夹信息发送给你配置的服务商。
 
 ---
 
@@ -14,26 +14,27 @@ No account. No backend. No telemetry. No subscription. MIT licensed.
 
 This repository contains a working, buildable MVP. It is honest about what is finished and what still needs live testing:
 
-**Working and verified**
+**Features and test coverage**
 
 - **Extension (Manifest V3, WXT + TypeScript)**
-  - Captures bookmarks from the rendered `x.com/i/bookmarks` timeline while auto-scrolling, parses text, author, timestamp, media, link cards and engagement metrics, deduplicates, and stores everything in extension IndexedDB.
-  - A `MAIN`-world hook passively observes X's own GraphQL responses (`Bookmarks`, `TweetDetail`, `TweetResult*`, etc.) on x.com and extracts direct media data: every `video/mp4` and HLS variant, the best-bitrate MP4 URL, poster, duration, dimensions, photo original/small URLs, GIF (stored by X as silent MP4) and retweet media. It never calls X's private API itself or blocks page requests.
+  - Captures bookmarks from the rendered `x.com/i/bookmarks` timeline from the top while auto-scrolling, parses text, author, timestamp, media, link cards and engagement metrics, deduplicates, and stores the results in extension IndexedDB. A scan ending after no new rows appear does not guarantee that X rendered every bookmark. Leaving the timeline interrupts the scan.
+  - A `MAIN`-world hook passively observes X's own GraphQL responses (`Bookmarks`, `TweetDetail`, `TweetResult*`, etc.) on Bookmarks and post detail pages, even outside a scan. Only saved bookmarks receive persistent metadata. The hook extracts direct media data: every `video/mp4` and HLS variant, the best-bitrate MP4 URL, poster, duration, dimensions, photo original/small URLs, GIF (stored by X as silent MP4) and retweet media. It never calls X's private API itself or blocks page requests.
   - **Media library page** (`media.html`, opened from the popup): filters all/videos & GIFs/images, lists media-bearing bookmarks, supports select-all, bulk and per-post downloads, a 2-worker download queue, per-row status, and retry after opening an uncached post on X.
   - Downloads stream directly from X's CDN through the browser download manager into `Downloads/nestmark/<handle>/<tweetId>-video.mp4` (or `-gif.mp4`, `-N.jpg`, etc.). No memory buffering, no server, no re-encoding. Media cache avoids repeat lookups.
   - Fallback resolver uses X's public embed endpoint (`cdn.syndication.twimg.com/tweet-result`) for posts without captured media. X aggressively bot-protects this endpoint (403/429 observed in testing); when it fails, the UI asks you to open the post on X once so the hook captures it, then retry.
   - Popup supports Sync / Stop, library count, Export JSON, Media library, two-step Clear, configurable workspace URL, and opening the workspace.
-  - Verified end-to-end in Microsoft Edge against a simulated `x.com/i/bookmarks` timeline and GraphQL fixture: auto-scroll capture, late/early postMessage handshake replay, 10 tweets including Chinese text and metrics, video enrichment (highest-bitrate MP4 from 3 variants), Media library counts/filter/download initiation, JSON export, and clear. `npm run smoke:extension` covers all of it.
+  - The browser smoke test targets a simulated `x.com/i/bookmarks` timeline and GraphQL fixture: auto-scroll capture, late/early postMessage handshake replay, 10 tweets including Chinese text and metrics, video enrichment (highest-bitrate MP4 from 3 variants), Media library counts/filter/download initiation, JSON export, and clear. `npm run smoke:extension` covers all of it.
 - **Website workspace (`/app`, React + Vite + TypeScript, pure client-side)**
   - Imports Nestmark JSON and NDJSON archives by file picker or drag-and-drop; merges without losing existing folders/tags or downgrading captured media to poster placeholders.
   - On-device full-text search in a Web Worker using MiniSearch, with `Intl.Segmenter` Chinese word segmentation and prefix/fuzzy matching.
   - Folder filtering, inline folder reassignment, new folders, removal, source filter, media filter, sort modes.
   - Virtualized two-column feed; pagination loads more results on demand. Cards show media thumbnails, GIF/video badges and link chips.
-  - Exports JSON archive, Markdown (Obsidian-friendly), and CSV (media downloads use direct URLs when known).
-  - Optional **BYOK AI organization**: uses your own OpenAI-compatible endpoint/key to suggest and apply folders for up to 30 bookmarks per run. The key never leaves your browser except to the provider you configure.
-  - Built-in 36-bookmark sample archive (including one image and one video) for trying everything without the extension.
+  - Export all bookmarks or the entire filtered result, including unloaded pages, as JSON, Markdown or CSV. The menu shows counts and defaults to results when filters are active.
+  - **Read** opens saved text, tags, dates and links locally. Avatars and thumbnails are off until you enable **Load remote images**.
+  - Optional **BYOK AI organization**: uses your own OpenAI-compatible endpoint/key to suggest folders for up to 30 bookmarks across the library per run. Review changes before applying them. Saving a key is optional.
+  - Built-in 36-bookmark sample archive (including one image and one video) for trying the workspace without the extension. Importing real bookmarks replaces the built-in samples in the same transaction.
   - Verified in browser preview at desktop and mobile widths, including 5,036 imported bookmarks and 8 ms searches over ~5,000 matches; AI flow verified with a mocked provider response.
-- **Shared core (`@nestmark/core`)**: versioned archive schema, defensive parsing/validation, URL sanitization, media normalization and variant merging, folder/tag-preserving merge semantics, JSON/Markdown/CSV serialization, demo data. Unit tested with Vitest (43 tests total across the repo).
+- **Shared core (`@nestmark/core`)**: versioned archive schema, defensive parsing/validation, URL sanitization, media normalization and variant merging, folder/tag-preserving merge semantics, JSON/Markdown/CSV serialization, demo data. Unit tested with Vitest.
 
 **Not yet verified or not implemented**
 
@@ -79,7 +80,7 @@ flowchart LR
   - `https://cdn.syndication.twimg.com/*` — best-effort public fallback resolver for posts without captured media.
 - No `declarativeNetRequest`, no `<all_urls>`, no remote scripts, no analytics.
 
-The extension only captures on x.com; sync and downloads run on explicit user actions. It never performs write actions on X (no deleting, liking, following or unfollowing) and never uploads bookmark or media data anywhere except handing direct X CDN URLs to the browser's own download manager.
+Sync and downloads run on explicit user actions. The extension does not modify posts or bookmarks on X. Download requests may use the post ID at X’s public embed endpoint if a direct URL is missing.
 
 ---
 
@@ -117,7 +118,7 @@ Open `http://127.0.0.1:5173/app` (or click **Open local workspace** on the landi
 - For posts synced before this feature existed (or if X blocked the public fallback), the row shows **Needs capture on X** or an error with **Open on X ↗**. Open that post once in the same browser, return to the Media library, and press **Retry**. The hook caches its media and the download starts without leaving your browser.
 - **Workspace URL**: the popup and Media library default to the hosted workspace at `https://hiash02.github.io/nestmark/app`. Change it in the popup's **Settings** if you self-host or want to use the local Vite dev server (`http://localhost:5173/app`).
 
-All local data (library, media cache, settings) can be removed with **Clear local library** in the workspace or extension popup.
+The two copies are independent. **Clear local library** in the extension removes bookmarks, sync history and the media cache. **Clear web workspace** removes the site’s bookmarks. **Forget AI settings & key** deletes saved provider settings. Neither clears downloaded files. Close X tabs to discard temporary page buffers.
 
 ---
 
@@ -195,7 +196,7 @@ The workspace also accepts a bare JSON array of items or newline-delimited JSON 
 | `npm run build:web` | Type-check and build the static website into `apps/web/dist` |
 | `npm run dev:extension` | WXT dev mode for the extension |
 | `npm run build:extension` | Build Chromium MV3 extension into `apps/extension/.output/chrome-mv3` |
-| `npm run build:extension:firefox` | Build Firefox MV3 variant (untested) |
+| `npm run build:extension:firefox` | Build experimental Firefox MV2 variant (untested in Firefox) |
 | `npm run build` | Build website and extension |
 | `npm test` | Run Vitest unit tests (43 tests) |
 | `npm run typecheck` | Type-check all workspaces |
@@ -236,9 +237,9 @@ scripts/
 - **Downloads stream, never buffer**: `browser.downloads.download` hands the X CDN URL to the browser, so large videos do not pass through extension JS memory or a server. Two posts are resolved/started concurrently in the Media library queue.
 - **Media capture is passive and cheap**: the MAIN-world hook only parses relevant GraphQL operations (`Bookmarks`, `TweetDetail`, `TweetResult*`, etc.), skips user/core subtrees, caps traversal nodes, and never blocks X's own requests.
 - **Media cache**: resolved/captured media is stored per tweet ID in IndexedDB, so retries and repeated downloads skip network lookups. Re-syncs merge media by richness instead of downgrading MP4 variants to posters.
-- **Search off the UI thread**: MiniSearch runs in a dedicated Web Worker. Imports/edits send deltas; the worker returns only IDs, and the UI fetches only the visible/loaded page of items from IndexedDB.
+- **Search off the UI thread**: MiniSearch runs in a dedicated Web Worker. Imports, AI changes and cross-tab notifications trigger a rebuild. Individual edits send deltas. Search returns IDs and the feed fetches loaded pages from IndexedDB.
 - **Virtualized feed**: only the visible rows (plus overscan) are mounted; the scroll container sizes itself with a fixed row height. Tested with 5,036 items.
-- **Chunked import**: IndexedDB writes happen in 400-item transactions with progress reporting.
+- **Atomic import**: One IndexedDB transaction covers the entire import. Progress is reported every 400 items. Existing local folders and intentional moves to Unsorted take precedence over stale exports. Tags are combined. Use strings for long X IDs.
 - **Chinese + English tokenization**: NFKC normalization, thousand-separator cleanup, `Intl.Segmenter` for CJK words, prefix + fuzzy search.
 - **Code splitting**: landing page JS is ~76 KB gzipped (React included); workspace (~22.2 KB gzipped JS + worker + CSS) loads only on `/app`; extension total ~89 KB. No external fonts, analytics or UI frameworks.
 - **BYOK AI**: capped at 30 bookmarks per run (text truncated to 700 characters each).
@@ -261,8 +262,8 @@ Cobalt-style real `.gif` conversion, quality pickers, and HLS remuxing are delib
 
 - Bookmark and media data never touch a Nestmark server; there is no Nestmark server.
 - The extension requests the minimum permissions needed to read the signed-in bookmarks page, capture media metadata from X's responses, and hand direct CDN URLs to the download manager.
-- The workspace stores the library in IndexedDB for the origin serving `/app`. Clearing site data or using **Clear local library** removes it (and the extension's media cache).
-- BYOK AI sends the selected bookmarks' id, author, truncated text and folder names directly from the browser to the provider you configure. The API key is stored in `localStorage` for that origin and can be cleared by emptying the field.
+- The workspace stores the library in IndexedDB for the origin serving `/app`. Image previews are optional and request the URLs in the archive when enabled.
+- BYOK AI sends the selected bookmarks' id, author, truncated text and folder names directly from the browser to the provider you configure. Remembering the API key in `localStorage` is opt-in. Use **Forget AI settings & key** to remove it.
 - See [PRIVACY.md](PRIVACY.md) for a standalone privacy policy suitable for store listings.
 
 ---

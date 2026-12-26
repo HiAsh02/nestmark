@@ -1,5 +1,6 @@
-import { memo } from 'react';
+import { memo, useState } from 'react';
 import type { ArchiveItem } from '@nestmark/core';
+import { Modal } from '../components/Modal';
 import { Dropdown, type DropdownOption } from '../components/Dropdown';
 import { formatCompact, formatDate, hostnameOf, initials } from './format';
 
@@ -10,6 +11,7 @@ interface BookmarkCardProps {
   folders: string[];
   onFolderChange: (id: string, folder: string | null) => void;
   onRequestNewFolder: (id: string) => void;
+  showImages: boolean;
   onRemove: (id: string) => void;
 }
 
@@ -30,8 +32,10 @@ export const BookmarkCard = memo(function BookmarkCard({
   folders,
   onFolderChange,
   onRequestNewFolder,
+  showImages,
   onRemove,
 }: BookmarkCardProps) {
+  const [reading, setReading] = useState(false);
   const currentFolder = item.folder ?? '';
   const text = item.text.trim();
   const visualMedia = item.media.filter((media) => media.type !== 'link').slice(0, 2);
@@ -56,7 +60,7 @@ export const BookmarkCard = memo(function BookmarkCard({
       <header className="bm-head">
         <span className="bm-avatar" aria-hidden="true">
           <span className="bm-avatar__fallback">{initials(item.author.name)}</span>
-          {item.author.avatarUrl && (
+          {showImages && item.author.avatarUrl && (
             <img
               src={item.author.avatarUrl}
               alt=""
@@ -76,7 +80,24 @@ export const BookmarkCard = memo(function BookmarkCard({
         <time className="bm-date" dateTime={item.createdAt ?? item.capturedAt}>
           {formatDate(item.createdAt)}
         </time>
+        <button type="button" className="bm-read" onClick={() => setReading(true)}>Read</button>
       </header>
+      {reading && (
+        <Modal title={item.author.name} subtitle={`@${item.author.handle} · ${currentFolder || 'Unsorted'}`}
+          onClose={() => setReading(false)}>
+          <p className="bm-full">{text || 'Media post'}</p>
+          <p className="ai-hint">Published {formatDate(item.createdAt)} · Captured {formatDate(item.capturedAt)}</p>
+          {item.tags?.length ? <p className="bm-full">{item.tags.map(tag => '#' + tag).join(' ')}</p> : null}
+          <a href={item.url} target="_blank" rel="noopener noreferrer">Open source post ↗</a>
+          {item.media.map((media, index) => (
+            <p key={media.url} className="bm-full">
+              <a href={media.downloadUrl ?? media.url} target="_blank" rel="noopener noreferrer">
+                {media.alt || `Open ${media.type} ${index + 1}`} ↗
+              </a>
+            </p>
+          ))}
+        </Modal>
+      )}
 
       <p className={`bm-text${text ? '' : ' is-empty'}`}>{text || 'Media post'}</p>
 
@@ -92,7 +113,7 @@ export const BookmarkCard = memo(function BookmarkCard({
               tabIndex={-1}
               aria-hidden="true"
             >
-              <img
+              {showImages && <img
                 src={media.thumbnailUrl ?? media.url}
                 alt=""
                 loading="lazy"
@@ -101,9 +122,9 @@ export const BookmarkCard = memo(function BookmarkCard({
                 onError={(event) => {
                   event.currentTarget.remove();
                 }}
-              />
-              {media.type !== 'image' && (
-                <span className="bm-thumb__badge">{media.type === 'gif' ? 'GIF' : 'VIDEO'}</span>
+              />}
+              {(!showImages || media.type !== 'image') && (
+                <span className="bm-thumb__badge">{media.type.toUpperCase()}</span>
               )}
             </a>
           ))}

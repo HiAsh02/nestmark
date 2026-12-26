@@ -472,12 +472,14 @@ async function processQueue(): Promise<void> {
 
       if (response && response.ok) {
         const count = response.files.length;
+        const warning = response.warnings?.join(' · ');
         rowStatus.set(task.tweetId, {
-          state: 'done',
+          state: warning ? 'error' : 'done',
           files: response.files,
-          message: `Started ${count} download${count === 1 ? '' : 's'}`,
+          message: `Started ${count} download${count === 1 ? '' : 's'}${warning ? ' · ' + warning : ''}`,
         });
-        queueSucceeded += 1;
+        if (warning) queueFailed += 1;
+        else queueSucceeded += 1;
       } else {
         rowStatus.set(task.tweetId, {
           state: 'error',
