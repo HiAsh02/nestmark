@@ -72,6 +72,10 @@ export function safeHttpUrl(value: unknown): string | undefined {
   }
 }
 
+export function isXShortLink(value: unknown): value is string {
+  return typeof value === 'string' && /^https:\/\/t\.co\/[a-zA-Z0-9]{1,64}$/.test(value);
+}
+
 export function normalizeHandle(value: unknown): string | undefined {
   if (typeof value !== 'string') return undefined;
   const handle = value.trim().replace(/^@+/, '').toLowerCase();
@@ -333,6 +337,17 @@ function parseArchiveItem(
 
   const title = cleanString(raw.articleTitle, 512);
   if (title && text.split('\n').includes(title)) item.articleTitle = title;
+  if (Array.isArray(raw.shortLinks)) {
+    const links = raw.shortLinks.slice(0, 32).flatMap((link) => {
+      if (!isRecord(link)) return [];
+      const { label, href } = link;
+      if (typeof label !== 'string' || !/^https?:\/\/\S{1,2048}$/i.test(label) ||
+          !isXShortLink(href) ||
+          !text.includes(label)) return [];
+      return [{ label, href }];
+    });
+    if (links.length) item.shortLinks = links;
+  }
   const createdAt = normalizeIsoDate(raw.createdAt);
   if (createdAt) item.createdAt = createdAt;
 
@@ -595,6 +610,10 @@ export function mergeItems(existing: ArchiveItem[], incoming: ArchiveItem[]): Me
     if (merged.articleTitle && !merged.text.split('\n').includes(merged.articleTitle)) {
       delete merged.articleTitle;
     }
+    // Redirects belong to the exact version of the post that supplied the text.
+    const links = merged.text === recent.text ? recent.shortLinks : other.shortLinks;
+    if (links) merged.shortLinks = links;
+    else if (prev.text !== next.text) delete merged.shortLinks;
     if (other.metrics) merged.metrics = { ...other.metrics, ...recent.metrics };
     if (prev.folderCleared) delete merged.folder;
     else if (prev.folder) {

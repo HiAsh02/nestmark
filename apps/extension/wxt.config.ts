@@ -11,7 +11,7 @@ export default defineConfig({
     short_name: 'Nestmark',
     description:
       'Save, search and export your X bookmarks locally. Open source, no account, no server.',
-    version: '0.2.0',
+    version: '0.2.1',
     permissions: ['storage', 'unlimitedStorage', 'downloads'],
     host_permissions: [
       'https://x.com/*',

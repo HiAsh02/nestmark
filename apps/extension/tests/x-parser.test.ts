@@ -150,3 +150,23 @@ describe('parseTweetsFromDocument', () => {
     expect(items).toHaveLength(1);
   });
 });
+
+describe('links in a post', () => {
+  const parseLink = (attributes: string) => parseFixture(
+    '<article data-testid="tweet"><a href="/example/status/84"><time datetime="2026-12-01"></time></a>' +
+    '<div data-testid="tweetText">第一段<img alt="📖"><br><br>参考：<br>' +
+    '<a href="https://t.co/Read123" ' + attributes + '><span>https://</span>' +
+    '<span>example.org/a/123</span><span>xyz</span><span>…</span></a>' +
+    '<br><a href="/test">@test</a> <a href="/hashtag/tips">#tips</a></div></article>');
+  it('keeps an available full URL, emoji and authored line breaks', () => {
+    const post = parseLink('title="https://example.org/a/123xyz/details?x=1&amp;y=2"');
+    expect(post?.text).toBe('第一段📖\n\n参考：\nhttps://example.org/a/123xyz/details?x=1&y=2\n@test #tips');
+    expect(post?.shortLinks).toBeUndefined();
+  });
+  it('retains a single readable label and its actual X redirect without resolving it', () => {
+    const post = parseLink('');
+    expect(post?.text).toBe('第一段📖\n\n参考：\nhttps://example.org/a/123xyz…\n@test #tips');
+    expect(post?.shortLinks).toEqual([{ label: 'https://example.org/a/123xyz…', href: 'https://t.co/Read123' }]);
+    expect(post?.media).toEqual([]);
+  });
+});

@@ -181,6 +181,8 @@
   display: flex;
   align-items: center;
   gap: 13px;
+  padding-bottom: 18px;
+  border-bottom: 1px solid var(--line);
 }
 .reader-page header .avatar {
   width: 44px;
@@ -201,18 +203,26 @@
 }
 .post-body {
   font: 400 clamp(18px, 1.35vw, 20px)/1.68 var(--serif);
+  margin: 22px 0 24px;
+  text-wrap: pretty;
+}
+.post-body p,
+.post-body h2 {
   white-space: pre-wrap;
-  margin: 24px 0 22px;
   text-wrap: pretty;
 }
 .post-body:lang(zh) {
-  font: 400 17px/1.82 var(--sans);
+  font: 400 clamp(16px, 1.35vw, 18px)/1.85 var(--sans);
   line-break: strict;
 }
-.post-body p + p {
-  margin-top: 0.86em;
+.post-body:lang(zh) p {
+  text-wrap: balance;
 }
-.post-body p + .article-preview {
+.post-body p + p,
+.post-body .reading-link + p {
+  margin-top: 1em;
+}
+.post-body > * + .article-preview {
   border-top: 1px solid var(--line);
   padding-top: 22px;
   margin-top: 22px;
@@ -229,6 +239,71 @@
 .article-preview p {
   color: #3d5147;
   margin-top: 12px;
+}
+.inline-link {
+  color: var(--green);
+  text-decoration-color: #789987;
+  overflow-wrap: anywhere;
+}
+.reading-link {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 10px;
+  padding: 12px 15px;
+  border: 1px solid var(--line);
+  border-radius: var(--panel);
+  background: var(--bg);
+  color: var(--green);
+  font: 400 14px/1.55 var(--sans);
+  text-decoration: none;
+  text-align: left;
+}
+.reading-link:hover {
+  border-color: #90a999;
+  background: #f1f6ee;
+}
+.reading-link-icon {
+  display: grid;
+  place-items: center;
+  width: 36px;
+  height: 36px;
+  flex: none;
+  border-radius: 50%;
+  background: var(--sage);
+}
+.reading-link-url {
+  min-width: 0;
+  flex: 1;
+}
+.reading-link-url > * {
+  display: block;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.reading-link-url > strong {
+  font-size: 15px;
+  font-weight: 650;
+}
+.reading-link-url > span {
+  font-size: 13px;
+  color: var(--muted);
+}
+.reading-link-action {
+  flex: none;
+  font-size: 13px;
+  font-weight: 550;
+  margin-right: -6px;
+}
+@media (max-width: 480px) {
+  .reading-link {
+    gap: 9px;
+    padding: 10px 12px;
+  }
+  .reading-link-icon {
+    display: none;
+  }
 }
 .post-tags,
 .post-dates,

@@ -120,7 +120,9 @@ try {
     url: 'https://x.com/example/status/' + (8000 + i),
     source: 'bookmarks',
     folder: '技術'.repeat(36),
-    text: 'Archive ' + i + ' ' + 'x'.repeat(350) + ' last line',
+    text: 'Archive ' + i + ' ' + 'x'.repeat(350) +
+      '\n\n文字版：\nhttps://\nexample.org/a/123\nxyz\n…' +
+      '\n\n参考 https://example.org/notes?q=test。\nlast line',
   }));
   await page
     .locator('input[type=file]')
@@ -137,6 +139,11 @@ try {
   await page.locator('[data-row="61"]').click();
   await page.getByText('62 of 68', { exact: true }).waitFor();
   assert.match(await page.locator('.post-body').innerText(), /last line$/);
+  const original = page.locator('.reading-link');
+  assert.equal(await original.getAttribute('href'), await page.locator('a.post-link').getAttribute('href'));
+  assert.match(await original.innerText(), /查看原帖/);
+  assert.equal(await original.locator('strong').innerText(), 'example.org');
+  assert.equal(await page.locator('.inline-link').getAttribute('href'), 'https://example.org/notes?q=test');
   await button('Move to folder').click();
   await page.getByRole('option', { name: 'Unsorted' }).click();
   await page.locator('.reader-page .dropdown-trigger__label').getByText('Unsorted').waitFor();
@@ -148,6 +155,8 @@ try {
   await rows.first().click();
   await button('Back to bookmarks').waitFor();
   await fit(320);
+  assert(await original.isVisible());
+  assert(await page.locator('.reader-scroll').evaluate((el) => el.scrollWidth <= el.clientWidth));
   assert.deepEqual(errors, []);
   console.log(`Web smoke passed in ${engine} ${browser.version()}`);
 } finally {

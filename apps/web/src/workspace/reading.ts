@@ -1,13 +1,61 @@
-import type { ArchiveItem, MediaItem } from '@nestmark/core';
+import { isXShortLink, type ArchiveItem, type MediaItem } from '@nestmark/core';
 import { embedded } from './environment';
+
+// Older captures used innerText and could turn a single X link into four
+// lines. Only collapse fragments at a split scheme or a standalone ellipsis.
+function joinLinkFragments(text: string): string {
+  return text
+    .replace(/(https?:\/\/)[ \t]*\n[ \t]*(?=[\w-]+(?:\.[\w-]+)+)/gi, '$1')
+    .replace(/https?:\/\/[^\s…]+(?:\n[\w%/?#&=+~-]{1,256}){0,3}\n(?:…|\.{3})(?=\s|$)/gi, (match) =>
+      match.replace(/\n/g, ''),
+    );
+}
+
+export interface BodyLink {
+  start: number;
+  label: string;
+  host: string;
+  href?: string;
+}
+
+export function bodyLinks(text: string, redirects: ArchiveItem['shortLinks'] = []): BodyLink[] {
+  const result: BodyLink[] = [];
+  for (const match of text.matchAll(/https?:\/\/[^\s<>"“”‘’「」《》，。！？、；：（）【】]+/gi)) {
+    // Leave sentence punctuation and unmatched closing brackets in the prose.
+    let label = match[0].replace(/[,;:!?'’]+$/g, '');
+    if (!label.endsWith('...')) label = label.replace(/\.$/, '');
+    if (label.endsWith(')') && !label.includes('(')) label = label.slice(0, -1);
+    const truncated = label.includes('…') || label.endsWith('...');
+    let url: URL;
+    try {
+      url = new URL(label.replace(/(?:…|\.{3})$/, ''));
+    } catch {
+      continue;
+    }
+    if (!url.hostname.includes('.') || url.username || url.password || label.includes('\\'))
+      continue;
+    const targets = redirects.filter((link) => link.label === label).map((link) => link.href);
+    let href = truncated ? undefined : url.href;
+    if (targets.length) {
+      // Two distinct URLs can share a truncated label. Never pick one arbitrarily.
+      href = targets.every((target) => isXShortLink(target) && target === targets[0])
+        ? targets[0]
+        : undefined;
+    }
+    result.push({ start: match.index, label, host: url.host, href });
+  }
+  return result;
+}
 
 // Keep original archive text intact. Only adjust spacing in the reader.
 export function readingParts({ text, articleTitle }: Pick<ArchiveItem, 'text' | 'articleTitle'>) {
-  const clean = text
-    .replace(/\r\n?/g, '\n')
-    .replace(/[ \t]+\n/g, '\n')
-    .replace(/\n{3,}/g, '\n\n')
-    .trim();
+  const clean = joinLinkFragments(
+    text
+      .replace(/\r\n?/g, '\n')
+      .replace(/[ \t]+\n/g, '\n')
+      .replace(/\n{3,}/g, '\n\n')
+      .trim(),
+  );
   const lines = clean.split('\n');
   let start = articleTitle ? lines.lastIndexOf(articleTitle) : -1;
   // Older exports saved the introduction, then a blank line, then a
@@ -40,14 +88,16 @@ export function readingParts({ text, articleTitle }: Pick<ArchiveItem, 'text' | 
 export function listPreview(item: ArchiveItem, query: string) {
   const { title, intro, excerpt } = readingParts(item);
   const needle = query.trim().toLowerCase();
-  const flat = item.text.replace(/\s+/g, ' ').trim();
+  const flat = [intro, title, excerpt].join(' ').replace(/\s+/g, ' ').trim();
   const match = needle ? flat.toLowerCase().indexOf(needle) : -1;
   if (match >= 0 && !title.toLowerCase().includes(needle)) {
     return { title: '', body: match > 48 ? '…' + flat.slice(match - 28) : flat };
   }
   return {
     title,
-    body: title ? (excerpt || intro).replace(/\s+/g, ' ').trim() : intro.replace(/\s*\n+\s*/g, ' · '),
+    body: title
+      ? (excerpt || intro).replace(/\s+/g, ' ').trim()
+      : intro.replace(/\s*\n+\s*/g, ' · '),
   };
 }
 

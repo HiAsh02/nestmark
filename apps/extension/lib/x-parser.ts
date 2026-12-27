@@ -1,4 +1,5 @@
 import {
+  isXShortLink,
   normalizeHandle,
   parseMetricCount,
   safeHttpUrl,
@@ -50,14 +51,33 @@ function textOf(element: Element | null | undefined): string {
   return raw.replace(/\r\n?/g, '\n').replace(/[ \t]+\n/g, '\n').trim();
 }
 
-function readableText(node: Element | null): string {
-  if (!node?.querySelector('img[alt]')) return textOf(node);
+function readableText(node: Element | null, links: NonNullable<ArchiveItem['shortLinks']>): string {
+  if (!node?.querySelector('img[alt], a[href], br')) return textOf(node);
   const copy = node.cloneNode(true) as Element;
   for (const img of copy.querySelectorAll('img[alt]')) {
     img.replaceWith(img.getAttribute('alt') ?? '');
   }
+  // X splits the scheme, visible path and overflow into separate inline boxes.
+  // Read the anchor as one unit, without treating layout breaks as author text.
+  for (const a of copy.querySelectorAll('a[href]')) {
+    const label = a.textContent?.replace(/\s+/g, '') ?? '';
+    const href = safeHttpUrl(a.getAttribute('href'));
+    if (!href || !/^(?:https?:\/\/|(?:[\w-]+\.)+[\w-]+[/…])/i.test(label)) continue;
+    if (!isXShortLink(href)) {
+      a.replaceWith(href);
+      continue;
+    }
+    const expanded = safeHttpUrl(a.getAttribute('data-expanded-url')) ?? safeHttpUrl(a.getAttribute('title'));
+    if (expanded && !/(?:%E2%80%A6|\.{3})$/i.test(expanded)) {
+      a.replaceWith(expanded);
+      continue;
+    }
+    const display = /^https?:\/\//i.test(label) ? label : 'https://' + label;
+    if (display !== href && links.length < 32) links.push({ label: display, href });
+    a.replaceWith(display);
+  }
   for (const br of copy.querySelectorAll('br')) br.replaceWith('\n');
-  return textOf(copy);
+  return (copy.textContent ?? '').replace(/\r\n?/g, '\n').replace(/[ \t]+\n/g, '\n').trim();
 }
 
 function articlePreview(article: Element): Element[] {
@@ -85,15 +105,21 @@ function articlePreview(article: Element): Element[] {
   return [];
 }
 
-function postText(article: Element): Pick<ArchiveItem, 'text' | 'articleTitle'> {
+function postText(article: Element): Pick<ArchiveItem, 'text' | 'articleTitle' | 'shortLinks'> {
+  const links: NonNullable<ArchiveItem['shortLinks']> = [];
   const body = readableText(
     article.querySelector('[data-testid="tweetText"]') ?? article.querySelector('div[lang]'),
+    links,
   );
-  const preview = articlePreview(article).map(readableText);
+  const preview = articlePreview(article).map(node => readableText(node, links));
   const parts = preview.filter(part => part && !body.includes(part));
   const text = [body, [...new Set(parts)].join('\n')].filter(Boolean).join('\n\n');
   const title = preview[0];
-  return title && text.split('\n').includes(title) ? { text, articleTitle: title } : { text };
+  return {
+    text,
+    ...(title && text.split('\n').includes(title) ? { articleTitle: title } : {}),
+    ...(links.length ? { shortLinks: links } : {}),
+  };
 }
 
 function absoluteHttpUrl(raw: string | null | undefined): string | undefined {
@@ -287,7 +313,7 @@ export function parseTweetArticle(
   if (!status) return null;
 
   const author = parseAuthor(article, status);
-  const { text, articleTitle } = postText(article);
+  const { text, articleTitle, shortLinks } = postText(article);
   const media = parseMedia(article);
   if (!text && media.length === 0) return null;
 
@@ -305,6 +331,7 @@ export function parseTweetArticle(
     author,
     text,
     ...(articleTitle ? { articleTitle } : {}),
+    ...(shortLinks ? { shortLinks } : {}),
     capturedAt,
     media,
     source: 'bookmarks',

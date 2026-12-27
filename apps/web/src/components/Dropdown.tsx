@@ -203,6 +203,10 @@ export function Dropdown({
     const onScroll = (event: Event) => {
       const target = event.target as Node | null;
       if (target && menuRef.current?.contains(target)) return;
+      // A long post can scroll the trigger into view just before the click.
+      // Ignore a queued scroll event if the menu still lines up with it.
+      const rect = triggerRef.current?.getBoundingClientRect();
+      if (rect && anchor && rect.top === anchor.top && rect.left === anchor.left) return;
       closeMenu();
     };
     const onResize = () => closeMenu();
@@ -217,7 +221,7 @@ export function Dropdown({
       window.removeEventListener('scroll', onScroll, true);
       window.removeEventListener('resize', onResize);
     };
-  }, [open, closeMenu]);
+  }, [open, anchor, closeMenu]);
 
   const handleKeyDown = (event: KeyboardEvent<HTMLButtonElement>) => {
     if (disabled) return;

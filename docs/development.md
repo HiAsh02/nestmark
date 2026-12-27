@@ -76,7 +76,7 @@ A `.nestmark.json` backup uses [schema v1](../packages/core/src/types.ts). Post 
 ```json
 {
   "schemaVersion": 1,
-  "generator": "nestmark-extension/0.2.0",
+  "generator": "nestmark-extension/0.2.1",
   "exportedAt": "2026-12-23T03:56:20.000Z",
   "source": "extension",
   "items": [

@@ -54,6 +54,8 @@ export interface ArchiveItem {
   text: string;
   /** A full line in text marking the start of an X Article preview. */
   articleTitle?: string;
+  /** X redirects for URL labels that the timeline shortened visually. */
+  shortLinks?: { label: string; href: string }[];
   createdAt?: string;
   capturedAt: string;
   media: MediaItem[];

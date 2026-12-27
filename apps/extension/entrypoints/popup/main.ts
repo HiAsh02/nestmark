@@ -15,7 +15,7 @@ import type {
 } from '../../lib/messages';
 
 const DEFAULT_WEB_APP_URL = 'https://hiash02.github.io/nestmark/app/';
-const GENERATOR = 'nestmark-extension/0.2.0';
+const GENERATOR = 'nestmark-extension/0.2.1';
 const POLL_MS = 650;
 
 const STATUS_LABEL: Record<SyncStatus, string> = {

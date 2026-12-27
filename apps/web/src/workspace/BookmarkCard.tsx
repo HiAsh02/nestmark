@@ -1,9 +1,9 @@
-import { useState } from 'react';
+import { Fragment, useState, type ReactNode } from 'react';
 import type { ArchiveItem } from '@nestmark/core';
 import { Dropdown } from '../components/Dropdown';
 import { Icon } from '../components/Icon';
 import { formatCompact, formatDate, initials } from './format';
-import { allowedImage, readingParts } from './reading';
+import { allowedImage, bodyLinks, readingParts, type BodyLink } from './reading';
 import PostMedia from './PostMedia';
 
 export function Avatar({ item, images }: { item: ArchiveItem; images: boolean }) {
@@ -40,6 +40,104 @@ export function PostText({ text, query }: { text: string; query: string }) {
   );
 }
 
+interface BodyProps {
+  text: string;
+  query: string;
+  item: ArchiveItem;
+  sample?: boolean;
+  chinese: boolean;
+}
+
+function LinkRow({ link, query, item, chinese }: Omit<BodyProps, 'text'> & { link: BodyLink }) {
+  const path = link.label.replace(/^https?:\/\/[^/?#…]+/i, '');
+  const redirect = link.href?.startsWith('https://t.co/') && link.host !== 't.co';
+  const action = link.href ? (redirect ? 't.co' : '') : chinese ? '查看原帖' : 'View post';
+  return (
+    <a
+      className="reading-link"
+      dir="ltr"
+      href={link.href ?? item.url}
+      target="_blank"
+      rel="noopener noreferrer"
+      title={
+        link.href ??
+        (chinese ? '链接不完整，前往 X 查看原帖' : 'Incomplete link. View the original post on X.')
+      }
+    >
+      <span className="reading-link-icon">
+        <Icon name="link" size={18} />
+      </span>
+      <span className="reading-link-url">
+        <strong>
+          <PostText text={link.host} query={query} />
+        </strong>
+        {path && path !== '/' && (
+          <span>
+            <PostText text={path} query={query} />
+          </span>
+        )}
+      </span>
+      {action && <span className="reading-link-action">{action}</span>}
+      <Icon name="external" size={16} />
+    </a>
+  );
+}
+
+function Paragraphs({ text, query, item, sample, chinese }: BodyProps) {
+  const blocks: ReactNode[] = [];
+  const plain = (part: string) => <PostText text={part} query={query} />;
+  for (const paragraph of text.split(/\n{2,}/).filter(Boolean)) {
+    const lines: ReactNode[] = [];
+    const flush = () => {
+      if (lines.length)
+        blocks.push(
+          <p key={blocks.length} dir="auto">
+            {lines.splice(0)}
+          </p>,
+        );
+    };
+    for (const line of paragraph.split('\n')) {
+      const links = sample || item.source === 'demo' ? [] : bodyLinks(line, item.shortLinks);
+      if (links.length === 1 && links[0].label === line.trim()) {
+        flush();
+        blocks.push(
+          <LinkRow
+            key={blocks.length}
+            link={links[0]}
+            item={item}
+            query={query}
+            chinese={chinese}
+          />,
+        );
+        continue;
+      }
+      if (lines.length) lines.push('\n');
+      let pos = 0;
+      for (const { start, label, href } of links) {
+        if (!href) continue;
+        lines.push(
+          <Fragment key={lines.length}>
+            {plain(line.slice(pos, start))}
+            <a
+              className="inline-link"
+              href={href}
+              target="_blank"
+              rel="noopener noreferrer"
+              title={href}
+            >
+              {plain(label)}
+            </a>
+          </Fragment>,
+        );
+        pos = start + label.length;
+      }
+      lines.push(<Fragment key={lines.length}>{plain(line.slice(pos))}</Fragment>);
+    }
+    flush();
+  }
+  return <>{blocks}</>;
+}
+
 interface Props {
   item: ArchiveItem;
   query: string;
@@ -67,6 +165,7 @@ export function BookmarkCard({
   const { intro, title, excerpt } = readingParts(item);
   const stats = ['likes', 'reposts', 'replies', 'bookmarks', 'views'] as const;
   const lang = /[\u4e00-\u9fff]/.test(text) ? 'zh' : undefined;
+  const bodyProps = { item, query, sample, chinese: lang === 'zh' };
   return (
     <article className="reader-page" aria-label={`Post by ${author.name}`}>
       <header>
@@ -77,24 +176,13 @@ export function BookmarkCard({
         </div>
       </header>
       <div className="post-body" lang={lang}>
-        {intro
-          .split(/\n{2,}/)
-          .filter(Boolean)
-          .map((part, i) => (
-            <p key={i} dir="auto">
-              <PostText text={part} query={query} />
-            </p>
-          ))}
+        <Paragraphs text={intro} {...bodyProps} />
         {title && (
           <div className="article-preview">
             <h2 dir="auto">
               <PostText text={title} query={query} />
             </h2>
-            {excerpt && (
-              <p dir="auto">
-                <PostText text={excerpt} query={query} />
-              </p>
-            )}
+            <Paragraphs text={excerpt} {...bodyProps} />
           </div>
         )}
       </div>
