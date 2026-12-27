@@ -1,8 +1,6 @@
-import { useState } from 'react';
-import { createDemoArchive } from '@nestmark/core';
 import { Icon } from '../components/Icon';
 import { Logo } from '../components/Logo';
-import { BookmarkFeed } from '../workspace/BookmarkFeed';
+import SampleLibrary from './SampleLibrary';
 import './landing.css';
 
 const REPO = 'https://github.com/HiAsh02/nestmark';
@@ -28,62 +26,6 @@ const questions = [
     'Use Clear web workspace on this site, Clear local library in the extension and Forget AI settings & key for saved credentials. Files you downloaded remain on disk.',
   ],
 ];
-
-function SampleLibrary() {
-  const [sample] = useState(() => createDemoArchive().items);
-  const [query, setQuery] = useState('');
-  const term = query.trim().toLowerCase();
-  const matches = sample.filter((item) =>
-    [item.text, item.author.name, '@' + item.author.handle, item.folder, ...(item.tags ?? [])].some(
-      (value) => value?.toLowerCase().includes(term),
-    ),
-  );
-  return (
-    <section className="sample" id="sample" aria-labelledby="sample-title">
-      <header>
-        <div>
-          <Icon name="book" size={22} />
-          <h2 id="sample-title">Sample library</h2>
-        </div>
-        <label className="search-field">
-          <Icon name="search" />
-          <input
-            type="search"
-            value={query}
-            placeholder="Search sample bookmarks"
-            aria-label="Search sample bookmarks"
-            onChange={(e) => setQuery(e.target.value)}
-          />
-        </label>
-      </header>
-      <div className="sample-spread">
-        {matches.length ? (
-          <BookmarkFeed
-            key={query}
-            sample
-            images={false}
-            query={term}
-            total={matches.length}
-            ids={matches.map((item) => item.id)}
-            items={new Map(matches.map((item) => [item.id, item]))}
-            heading={
-              <strong role="status">
-                {matches.length} {matches.length === 1 ? 'bookmark' : 'bookmarks'}
-              </strong>
-            }
-          />
-        ) : (
-          <div className="no-samples" role="status">
-            No sample matches{' '}
-            <button className="btn" onClick={() => setQuery('')}>
-              Clear search
-            </button>
-          </div>
-        )}
-      </div>
-    </section>
-  );
-}
 
 export default function Landing({ onOpenWorkspace }: { onOpenWorkspace: () => void }) {
   return (

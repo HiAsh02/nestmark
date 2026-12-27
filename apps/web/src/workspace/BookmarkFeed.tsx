@@ -24,11 +24,13 @@ interface Props extends Omit<ComponentProps<typeof BookmarkCard>, 'item'> {
   items: Map<string, ArchiveItem>;
   heading: ReactNode;
   loadMore?: () => void;
+  /** In the landing demo, null returns to the index and undefined hands control back. */
+  demoRow?: number | null;
 }
 
 // Keep the virtual list mounted behind the narrow reader. Returning to the
 // index restores the same row, including when using the browser Back button.
-export function BookmarkFeed({ ids, total, items, heading, loadMore, ...post }: Props) {
+export function BookmarkFeed({ ids, total, items, heading, loadMore, demoRow, ...post }: Props) {
   const [chosen, setChosen] = useState<string | null>(null);
   const [open, setOpen] = useState(() => !post.sample && Boolean(history.state?.nestmarkReader));
   const [top, setTop] = useState(0);
@@ -42,6 +44,18 @@ export function BookmarkFeed({ ids, total, items, heading, loadMore, ...post }: 
   const current = items.get(id);
   const first = Math.max(0, Math.floor(top / ROW) - BUFFER);
   const last = Math.min(ids.length, Math.ceil((top + height) / ROW) + BUFFER);
+
+  // Demonstrate the real reader without sending clicks, moving focus or adding history.
+  const demoId = demoRow == null ? null : ids[demoRow];
+  useLayoutEffect(() => {
+    if (!post.sample || demoRow === undefined) return;
+    if (demoRow === null && list.current) {
+      list.current.scrollTop = 0;
+      setTop(0);
+    }
+    setChosen(demoId);
+    setOpen(demoRow !== null);
+  }, [demoId, demoRow, post.sample]);
 
   useLayoutEffect(() => {
     const node = list.current!;
@@ -85,13 +99,13 @@ export function BookmarkFeed({ ids, total, items, heading, loadMore, ...post }: 
     else setOpen(false);
   }
   useEffect(() => {
-    if (!open && wasReading.current) {
+    if (!open && wasReading.current && demoRow === undefined) {
       list.current
         ?.querySelector<HTMLButtonElement>('[aria-current="true"]')
         ?.focus({ preventScroll: true });
     }
     wasReading.current = open;
-  }, [open]);
+  }, [open, demoRow]);
 
   return (
     <div

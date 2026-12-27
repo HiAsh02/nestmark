@@ -55,7 +55,18 @@ try {
     );
   };
   await page.goto(origin);
+  // Reduced motion starts paused. Playing the sample must leave focus on the control.
+  await button('Play demo').waitFor();
+  await page.locator('#sample').scrollIntoViewIfNeeded();
+  await button('Play demo').focus();
+  await page.keyboard.press('Enter');
+  await page.getByText('2 of 36', { exact: true }).waitFor();
+  assert(await button('Pause demo').evaluate((el) => document.activeElement === el));
+  await page.keyboard.press('Enter');
+  await button('Play demo').waitFor();
+  await button('Play demo').click();
   await page.getByLabel('Search sample bookmarks').fill('书签');
+  await button('Play demo').waitFor();
   await page.locator('.post-body mark').waitFor();
   assert.equal(await rows.count(), 1);
   await button('Open workspace').first().click();
