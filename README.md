@@ -2,7 +2,7 @@
   <strong>English</strong> · <a href="README.zh-CN.md" lang="zh-CN">简体中文</a>
 </p>
 
-<h1 align="center"><img src="apps/web/public/favicon.svg" width="34" height="34" alt=""> Nestmark</h1>
+<h1 align="center"><img src="https://hiash02.github.io/nestmark/favicon.svg" width="34" height="34" alt=""> Nestmark</h1>
 
 <p align="center">
   <strong>Find the X post you saved months ago.</strong><br>
@@ -16,7 +16,9 @@
   <a href="PRIVACY.md">Privacy</a>
 </p>
 
-[![Nestmark with sample data. A folder sidebar and a list of saved posts sit beside an illustrated article preview.](docs/images/workspace.jpg)](https://hiash02.github.io/nestmark/#sample)
+[![Nestmark workspace](https://hiash02.github.io/nestmark/readme/workspace.jpg)](apps/web/public/readme/workspace.jpg)
+
+<p align="center"><a href="https://hiash02.github.io/nestmark/readme/workspace.jpg">View full-size screenshot</a></p>
 
 **Try it without signing in.** In the [sample library](https://hiash02.github.io/nestmark/#sample) below the cover illustration, search for `privacy` or `书签` and open a result. The demo leaves your own library untouched.
 
@@ -46,8 +48,13 @@ npm run build:extension
 <summary><strong>See the extension and export menu</strong></summary>
 
 <p align="center">
-  <img src="docs/images/popup.png" width="34%" alt="Extension popup showing 12 sample bookmarks and the Open workspace button">
-  <img src="docs/images/export.png" width="57%" alt="Exporting three search results as JSON, Markdown or CSV">
+  <a href="apps/web/public/readme/extension.png"><img src="https://hiash02.github.io/nestmark/readme/extension.png" width="380" alt="Extension popup"></a><br>
+  <a href="https://hiash02.github.io/nestmark/readme/extension.png">Extension popup · Full size</a>
+</p>
+
+<p align="center">
+  <a href="apps/web/public/readme/export.png"><img src="https://hiash02.github.io/nestmark/readme/export.png" width="560" alt="Export menu"></a><br>
+  <a href="https://hiash02.github.io/nestmark/readme/export.png">Export menu · Full size</a>
 </p>
 
 </details>

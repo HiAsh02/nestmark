@@ -2,7 +2,7 @@
   <a href="README.md" lang="en">English</a> · <strong>简体中文</strong>
 </p>
 
-<h1 align="center"><img src="apps/web/public/favicon.svg" width="34" height="34" alt=""> Nestmark</h1>
+<h1 align="center"><img src="https://hiash02.github.io/nestmark/favicon.svg" width="34" height="34" alt=""> Nestmark</h1>
 
 <p align="center">
   <strong>凭几个词，找回收藏过的 X 帖子。</strong><br>
@@ -16,7 +16,9 @@
   <a href="#隐私">隐私</a>
 </p>
 
-[![Nestmark 工作台示例。左侧是文件夹，中间是书签列表，右侧展示文章标题、摘要和配图。](docs/images/workspace.jpg)](https://hiash02.github.io/nestmark/#sample)
+[![Nestmark 书签工作台](https://hiash02.github.io/nestmark/readme/workspace.jpg)](apps/web/public/readme/workspace.jpg)
+
+<p align="center"><a href="https://hiash02.github.io/nestmark/readme/workspace.jpg">查看工作台原图</a></p>
 
 **无需登录就能试用。** 在[首页](https://hiash02.github.io/nestmark/#sample)封面插画下方找到 **Sample library**，搜一下「书签」或 `privacy`，点开一条结果看看。试用不会改动你自己的书签。
 
@@ -46,8 +48,13 @@ npm run build:extension
 <summary><strong>查看扩展弹窗和导出菜单</strong></summary>
 
 <p align="center">
-  <img src="docs/images/popup.png" width="34%" alt="扩展弹窗显示 12 条示例书签和打开工作台的按钮">
-  <img src="docs/images/export.png" width="57%" alt="导出窗口可将 3 条搜索结果保存为 JSON、Markdown 或 CSV">
+  <a href="apps/web/public/readme/extension.png"><img src="https://hiash02.github.io/nestmark/readme/extension.png" width="380" alt="扩展弹窗"></a><br>
+  <a href="https://hiash02.github.io/nestmark/readme/extension.png">扩展弹窗 · 查看原图</a>
+</p>
+
+<p align="center">
+  <a href="apps/web/public/readme/export.png"><img src="https://hiash02.github.io/nestmark/readme/export.png" width="560" alt="导出菜单"></a><br>
+  <a href="https://hiash02.github.io/nestmark/readme/export.png">导出菜单 · 查看原图</a>
 </p>
 
 </details>
